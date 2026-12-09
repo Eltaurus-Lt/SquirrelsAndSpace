@@ -30,7 +30,7 @@ document.querySelectorAll("code.block").forEach((codeL) => {
   wrapL.appendChild(codeL);
 
   btnL.addEventListener("click", () => {
-    navigator.clipboard.writeText(codeL.innerText).then(() => {
+    navigator.clipboard.writeText(codeL.innerText.replace(/\u00A0/g, " ")).then(() => {
       wrapL.classList.add("check");
       animationL.beginElement();
 
