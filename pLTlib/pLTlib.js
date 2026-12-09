@@ -378,49 +378,114 @@ plt.BezierParametric = function(f, df, ts) {
 }
 
 plt.BezierListPlot = function(xys) {
-    const n = xys.length - 1; // number of bezier segments
-    var c = new Array(n); // temp second diag
-    var dx = new Array(n), dy = new Array(n); // rhs
+  const n = xys.length - 1; // number of bezier segments
+  const n1 = n - 1;
+  const c = new Array(n); // temp // todo: -> float32Array
+  const dx = new Array(n), dy = new Array(n); // rhss (before solving) / sol points (after solving)
 
-    /* LAE Matrices (tridiagonal) */
-    // First rows
-    dx[0] = xys[0][0] + 2 * xys[1][0];
-    dy[0] = xys[0][1] + 2 * xys[1][1];
-    // Internal rows
-    for (i = 1; i < n - 1; i++) {
-        dx[i] = 4 * xys[i][0] + 2 * xys[i+1][0];
-        dy[i] = 4 * xys[i][1] + 2 * xys[i+1][1];
-    }
-    // Last rows
-    dx[n-1] = 4 * xys[n-1][0] + .5 * xys[n][0];
-    dy[n-1] = 4 * xys[n-1][1] + .5 * xys[n][1];
+    /* LAE */
+  // lhs matrix = (1 4 1)-tridiagonal, first row (2 1 0...), last row (...0 1 3.5)
+  // rhs column:
+  // First row (''=0 at the starting point)
+  dx[0] = xys[0][0] + 2 * xys[1][0];
+  dy[0] = xys[0][1] + 2 * xys[1][1];
+  // Interior rows (second derivative continuity on intermediate xys)
+  for (i = 1; i < n1; i++) {
+    dx[i] = 4 * xys[i][0] + 2 * xys[i+1][0];
+    dy[i] = 4 * xys[i][1] + 2 * xys[i+1][1];
+  }
+  // Last row (second derivative continuity at penultimate xy + ''=0 at the ending point)
+  dx[n-1] = 4 * xys[n-1][0] + .5 * xys[n][0];
+  dy[n-1] = 4 * xys[n-1][1] + .5 * xys[n][1];
 
     /* Solve using Thomas algorithm */
-    var b;
-    dx[0] = .5 * dx[0];
-    dy[0] = .5 * dy[0];
-    c[0] = 0.5;
+  // Forward pass
+  c[0] = 0.5; // modified upper diagonal coefficient
+  dx[0] *= c[0];
+  dy[0] *= c[0];
+  for (let i = 1; i < n; i++) {
+    c[i] = 1 / ((i < n1 ? 4.0 : 3.5) - c[i-1]);
+    dx[i] = (dx[i] - dx[i-1]) * c[i];
+    dy[i] = (dy[i] - dy[i-1]) * c[i];
+  }
+  // intermediate lhs = (1 c[i])-twodiagonal
 
-    // Forward pass
-    for (let i = 1; i < n; i++) {
-        c[i] = 1 / ((i < n - 1 ? 4.0 : 3.5) - c[i-1]);
-        dx[i] = (dx[i] - dx[i-1]) * c[i];
-        dy[i] = (dy[i] - dy[i-1]) * c[i];
-    }
+  // Back substitution
+  for (let i = n - 2; i >= 0; i--) {
+    const i1 = i + 1;
+    dx[i] -= c[i] * dx[i1];
+    dy[i] -= c[i] * dy[i1];
+  }
 
-    // Back substitution
-    for (let i = n - 2; i >= 0; i--) {
-        dx[i] -= c[i] * dx[i+1];
-        dy[i] -= c[i] * dy[i+1];
-    }
+  /* path */
+  let path = `M ${xys[0].join(" ")}`;
+  for (i = 0; i < n1; i++) {
+    const i1 = i + 1;
+    path += ` C ${dx[i]} ${dy[i]} ${2*xys[i1][0]-dx[i1]} ${2*xys[i1][1]-dy[i1]} ${xys[i1].join(" ")}`;
+  }
+  path += ` C ${dx[n1]} ${dy[n1]} ${.5*(xys[n][0]+dx[n1])} ${.5*(xys[n][1]+dy[n1])} ${xys[n].join(" ")}`;  // (''=0 condition)
+  return path;
+}
 
-    /* path */
-    let path = `M ${xys[0].join(" ")}`;
-    for (i = 0; i < n - 1; i++) {
-        path += ` C ${dx[i]} ${dy[i]} ${2*xys[i+1][0]-dx[i+1]} ${2*xys[i+1][1]-dy[i+1]} ${xys[i+1].join(" ")}`;
-    }
-    path += ` C ${dx[n-1]} ${dy[n-1]} ${.5*(xys[n][0]+dx[n-1])} ${.5*(xys[n][1]+dy[n-1])} ${xys[n].join(" ")}`;  // (0 acceleration condition)
-    return path;
+plt.BezierLoopPlot = function(xys) {
+  // disregard last point if looping
+  const n = xys.length - (xys[0][0] === xys[xys.length - 1][0] && xys[0][1] === xys[xys.length - 1][1] ? 1 : 0);
+  const n1 = n - 1;
+  const c = new Array(n); // temp
+  const u = new Array(n); // cyclic perturbation vector
+  const dx = new Array(n), dy = new Array(n); // rhss (before solving) / sol points (after solving)
+
+    /* LAE */
+  // lhs matrix = (1 4 1)-tridiagonal + 1 in the corners = 
+  //   = -//- + first row (5 1 0...), last row (...0 1 5) + rank-1 perturbation =
+  //   = M + u^T v (Sherman-Morrison decomposition, u = -1 0... 1, v = -u)
+  // rhs column (second derivative continuity):
+  for (let i = 0; i < n; i++) {
+    const i1 = (i + 1) % n;
+    dx[i] = 4 * xys[i][0] + 2 * xys[i1][0];
+    dy[i] = 4 * xys[i][1] + 2 * xys[i1][1];
+  }
+
+    /* Find unperturbed solution (sol0) using Thomas algorithm */
+  // Forward pass
+  c[0] = 0.2; // modified upper diagonal coefficient
+  dx[0] *= c[0];
+  dy[0] *= c[0];
+  u[0] = -c[0]; // calculating u' = M^-1 u by applying same transforms as to the rhs
+  for (let i = 1; i < n; i++) {
+    const i1 = i - 1;
+    c[i] = 1 / ((i === n1 ? 5.0 : 4.0) - c[i1]);
+    dx[i] = (dx[i] - dx[i1]) * c[i];
+    dy[i] = (dy[i] - dy[i1]) * c[i];
+    u[i] = ((i < n1 ? 0.0 : 1.0) - u[i1]) * c[i];
+  }
+  // intermediate lhs = (1 c[i])-twodiagonal
+
+  // Back substitution
+  for (let i = n - 2; i >= 0; i--) {
+    const i1 = i + 1;
+    dx[i] -= c[i] * dx[i1];
+    dy[i] -= c[i] * dy[i1];
+    u[i] -= c[i] * u[i1];
+  }
+
+  // Applying SM correction term
+  // sol = sol0 - u' (v^T sol0) / (1 + v^T u') = sol0 - u' N_/D = sol0 - k_ u'
+  const D = 1 + u[0] - u[n1]; // (v^T # = #[0] - #[n-1])
+  const kx = (dx[0] - dx[n1]) / D;
+  const ky = (dy[0] - dy[n1]) / D;
+  for (let i = 0; i < n; i++) {
+    dx[i] -= kx * u[i];
+    dy[i] -= ky * u[i];
+  }
+
+  /* path */
+  let path = `M ${xys[0].join(" ")}`;
+  for (let i = 0; i < n; i++) {
+    const i1 = (i + 1) % n;
+    path += ` C ${dx[i]} ${dy[i]} ${2*xys[i1][0]-dx[i1]} ${2*xys[i1][1]-dy[i1]} ${xys[i1].join(" ")}`;
+  }
+  return path;
 }
 
 plt.ListPlot = function(markupLayer, markers, classList = "") {
