@@ -308,11 +308,12 @@ plt.unwrap = function(obj) {
     .forEach(key => window[key] = obj[key]); /* todo? -> unwrap into local scope */
 }
 
-plt.Subdivide = function(range, Npoints) {
-  const dx = (range[1] - range[0]) / Npoints;
+// todo: drop last
+plt.Subdivide = function(range, segmN) {
+  const dx = (range[1] - range[0]) / segmN;
   let x = range[0];
   const pt = [];
-  for (let n = 0; n <= Npoints; n++) {
+  for (let n = 0; n <= segmN; n++) {
     pt.push(x);
     x += dx;
   }

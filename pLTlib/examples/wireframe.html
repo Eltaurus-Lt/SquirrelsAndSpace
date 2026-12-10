@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html class="-debug">
+  <head>
+
+  <script defer src="../pLTlib.js"></script>
+  <link rel="stylesheet" href="../pLTlib.css">
+  <script defer src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-mml-chtml.js"></script>
+
+  <style>
+
+    svg.Layer {
+      border: 1px black solid;
+    }
+
+    body {
+      max-width: 600px;
+      margin: 0 auto;
+    }
+    @media(min-width: 600px) {
+      body {
+        font-size: 24px !important;
+      }
+    }
+
+
+    mjx-container {
+      padding: 0 !important;
+      margin: 0 !important;
+    }
+
+    .PlotLine {
+      stroke: rgb(40, 221, 40);
+    }
+    .Plot {
+      background: black;
+    }
+
+
+  </style>
+  </head>
+  <body>
+
+    <div class="Plot" PlotRange=2 AspectRatio=1>
+      <svg class="Layer"></svg> 
+      <div class="Layer"></div>
+    </div>
+    <br>
+
+    tilt
+    <input pltvar="α" type=range min=0 max=3.141592653589793 step=any value=1> 
+    rotate
+    <input pltvar="φ" type=range min=0 max=6.283185307179586 step=any value=1> 
+
+
+    <script>
+      const π = Math.PI;
+      const cos = Math.cos; 
+      const sin = Math.sin;
+
+      const imgL = document.querySelector("svg.Layer");
+      const markL = document.querySelector("div.Layer");
+
+      // todo: dashed behind
+      // todo: mouse controls draft
+      // todo: rmb save to svg draft
+      const cameraProject = ({α, φ, d = 4, h = 3} = {}) => {
+        const cα = cos(α), sα = sin(α);
+        const cφ = cos(φ), sφ = sin(φ);
+        const RM = [[     cφ,     sφ,  0 ],
+                    [ -sφ*cα,  cφ*cα, sα ],
+                    [  sφ*sα, -cφ*sα, cα ]];
+        return function(r) {
+          const ρ = new Array(3);
+          for (let i = 0; i < 3; i++) {
+            ρ[i] = 0;
+            for (let j = 0; j < 3; j++) {
+              ρ[i] += RM[i][j] * r[j];
+            }
+          }
+          ρ[2] -=d; // distance to camera
+          const k = - h / ρ[2];
+          return [ k*ρ[0], k*ρ[1] ];
+        };
+      }
+
+      document.addEventListener("DOMContentLoaded", () => {
+
+      planeL = imgL.add("path", "PlotLine");
+      frustumL = imgL.add("path", "PlotLine");
+      sphereL = imgL.add("path", "PlotLine");
+      coneL = imgL.add("path", "PlotLine");
+      torusL = imgL.add("path", "PlotLine");
+      // const PyramidKnot = [[-1,1,-1],[-1,-1,-1],[0,0,1],[-1,1,-1],[1,1,-1],[0,0,1],[1,-1,-1],[1,1,-1]];
+
+      const Plane = [[-1.5, -1.5, 0],[1.5, -1.5, 0],[1.5, 1.5, 0],[-1.5, 1.5, 0]];
+
+      const A = 1, a = .7, h = .8;
+      const Frustum = [[-.75-A/2, -.75-A/2, 0], [-.75-A/2, -.75+A/2, 0], [-.75+A/2, -.75+A/2, 0], [-.75+A/2, -.75-A/2, 0],
+                      [-.75+a/2, -.75-a/2, h], [-.75+a/2, -.75+a/2, h], [-.75-a/2, -.75+a/2, h], [-.75-a/2, -.75-a/2, h]];
+
+      const R = 0.56, hc = 1, cN = 4 /*x2*/;
+      const Cone = plt.Subdivide( [0, 2*π], cN*2 ).map(φ=>[ .75+R*cos(φ), .75+R*sin(φ), 0 ]);
+            Cone[0] = [.75, .75, hc];
+
+      const sR = .5, sM = 3 /*x2*/, sP = 3 /*x2+2*/;
+      const Sphere = plt.Subdivide( [0, π], sM ).slice(0, -1).map( Ψ => {
+        const cΨ = cos(Ψ), sΨ = sin(Ψ);
+        return plt.Subdivide( [0, 2*π], 2*sP+2 ).slice(0, -1).map( φ => {
+          const cφ = cos(φ), sφ = sin(φ);
+          return [ -.75+sR*sφ*cΨ, .75+sR*sφ*sΨ, sR + sR*cφ ];
+        });
+      });
+
+      const tR = .45, tr = .17, tM = 6, tP = 4;
+      const Torus = plt.Subdivide( [0, 2*π], tM ).slice(0, -1).map( Ψ => {
+        const cΨ = cos(Ψ), sΨ = sin(Ψ);
+        return plt.Subdivide( [0, 2*π], tP ).slice(0, -1).map( φ => {
+          const cφ = cos(φ), sφ = sin(φ);
+          return [ .75 + (tR+tr*sφ)*cΨ, -.75 + (tR+tr*sφ)*sΨ, .25 + tr*cφ ];
+        });
+      });
+
+      // markL.ListPlot(pts);
+
+      plt.dynamic.push(({α, φ}) => {
+        const projector = cameraProject({α, φ});
+
+        const [plane, frustum, cone] = [Plane, Frustum, Cone].map(shapePts => shapePts.map(projector));
+
+        planeL.setAttribute("d", plt.LinearListPlot(plane)+"z");
+
+        frustumL.setAttribute("d", plt.LinearListPlot(frustum) + "z" + 
+                                   `M${frustum[0].join(" ")} L ${frustum[3].join(" ")}` + 
+                                   `M${frustum[4].join(" ")} L ${frustum[7].join(" ")}` + 
+                                   `M${frustum[1].join(" ")} L ${frustum[6].join(" ")}` + 
+                                   `M${frustum[2].join(" ")} L ${frustum[5].join(" ")}`);
+        let conePath = plt.BezierLoopPlot(cone.slice(1));
+        for (let i = 0; i < cN; i++) {
+          conePath += `M ${cone[i+1].join(" ")} L ${cone[0].join(" ")} L ${cone[i+cN+1].join(" ")}`;
+        }
+        coneL.setAttribute("d", conePath);
+
+        const sphere = Sphere.map(meridian => meridian.map(projector));
+        let spherePath = sphere.map(meridian =>
+          plt.BezierLoopPlot(meridian)
+        ).join(" ");
+        for (let i = 1; i <= sP; i++ ) {
+          spherePath += plt.BezierLoopPlot([...sphere.map(meridian => meridian[i]), ...sphere.map(meridian => meridian[2*sP + 2 - i])]);
+        }
+        sphereL.setAttribute("d", spherePath);
+
+        const torus = Torus.map(meridian => meridian.map(projector));
+        let torusPath = torus.map(meridian =>
+          plt.BezierLoopPlot(meridian)
+        ).join(" ");
+        for (let i = 0; i < tP; i++ ) {
+          torusPath += plt.BezierLoopPlot(torus.map(meridian => meridian[i]));
+        }
+        torusL.setAttribute("d", torusPath);
+      });
+
+
+      plt.update();
+      });
+    </script>
+
+  </body>
+</html>
