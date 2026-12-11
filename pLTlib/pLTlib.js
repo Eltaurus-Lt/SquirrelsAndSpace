@@ -121,7 +121,7 @@ plt._getMarkupAttributes = function(layer) {
   return attributes;
 }
 
-plt._addadddivmethod = function(parentL) {
+plt._addadddivmethod = function(parentL) { // todo: move to a closure (along with other private methods)
   return function(classList = "") {
     const childL = document.createElement("div");
     if (classList) {
@@ -134,7 +134,7 @@ plt._addadddivmethod = function(parentL) {
 
 // .add() method for all SVG container elements
 {
-  function SVGadd(childType, classList = "") {
+  const SVGadd = function (childType, classList = "") {
     const childL = document.createElementNS("http://www.w3.org/2000/svg", childType);
     if (classList) {
       childL.classList.add(...classList.split(" "));
@@ -347,19 +347,19 @@ plt.Subdivide = function(range, segmN) {
   // aliases
   SVGPathElement.prototype.Plot = SVGPathElement.prototype.LinePlot; 
   SVGPathElement.prototype.ParametricPlot = SVGPathElement.prototype.ParametricLinePlot;
-  function PathPlot(path, classList = "") {
+  const PathPlot = function (path, classList = "") {
     const pathL = this.add("path", classList);
     return pathL.PathPlot(path);
   }
-  function ListLinePlot(xys, classList = "") {
+  const ListLinePlot = function (xys, classList = "") {
     const pathL = this.add("path", classList);
     return pathL.ListLinePlot(xys);
   }
-  function LinePlot(f, xs, classList = "") {
+  const LinePlot = function (f, xs, classList = "") {
     const pathL = this.add("path", classList);
     return pathL.LinePlot(f, xs);
   }
-  function ParametricLinePlot(f, ts, classList = "") {
+  const ParametricLinePlot = function (f, ts, classList = "") {
     const pathL = this.add("path", classList);
     return pathL.ParametricLinePlot(f, ts);
   }
