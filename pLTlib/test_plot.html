@@ -107,7 +107,7 @@ document.addEventListener("DOMContentLoaded", () => {
   });
 
   plt.dynamic.push(({k, t, ω}) => {
-    cosL.setAttribute("d", plt.BezierPlot(t=>Math.cos(ω*t),t=>-ω*Math.sin(ω*t), plt.Subdivide([-10, 10], 50)));
+    cosL.setAttribute("d", plt.SplinePath(t=>Math.cos(ω*t),t=>-ω*Math.sin(ω*t), plt.Subdivide([-10, 10], 50)));
 
 
     const sol = plt.NSolve(x=>(x/k + t - Math.cos(ω*x)), plt.Subdivide([-10, 10], 250));

@@ -2,13 +2,15 @@ const plt = {};
 let $Precision = 0.0001;
 
 plt.plotDefaults = { // default PlotSettings
-  PlotRange: [0, 10], // (number = symmetric interval; [x1, x2] = explicit interval; ex: [0, x2] = one-sided plot)
+  PlotRange: [0, 10.5], // (number = symmetric interval; [x1, x2] = explicit interval; ex: [0, x2] = one-sided plot)
   AspectRatio: 1.618,
   ScaleRatio: 1, // ratio of pixel values for axes units
 
   PlotOrigin: 0, // todo
   RangePivot: 0 // todo
 };
+
+plt._svgContainers = [SVGSVGElement, SVGGElement, SVGAElement, SVGSwitchElement];
 
 plt._parseAttribute = function(value) {
   function attr2json(attrstr) {
@@ -130,14 +132,17 @@ plt._addadddivmethod = function(parentL) {
   }
 } 
 
-// .add() method to all SVG elements
-SVGElement.prototype.add = function(childType, classList = "") {
+// .add() method for all SVG container elements
+{
+  function SVGadd(childType, classList = "") {
     const childL = document.createElementNS("http://www.w3.org/2000/svg", childType);
     if (classList) {
       childL.classList.add(...classList.split(" "));
     }
     this.appendChild(childL);
     return childL;
+  }
+  plt._svgContainers.forEach(containerClass => containerClass.prototype.add = SVGadd);
 }
 
 document.querySelectorAll("div.Plot").forEach(plotL => {
@@ -308,11 +313,12 @@ plt.unwrap = function(obj) {
     .forEach(key => window[key] = obj[key]); /* todo? -> unwrap into local scope */
 }
 
-// todo: drop last
+// todo: loop option (drop last)
 plt.Subdivide = function(range, segmN) {
+  // todo : multiple range segments, (opt) subdivide each into different N
   const dx = (range[1] - range[0]) / segmN;
   let x = range[0];
-  const pt = [];
+  const pt = [];// todo preallocate required length
   for (let n = 0; n <= segmN; n++) {
     pt.push(x);
     x += dx;
@@ -321,8 +327,21 @@ plt.Subdivide = function(range, segmN) {
 }
 
 /* Plotting */
+{
+  SVGPathElement.prototype.PathPlot = function (path) {
+    this.setAttribute("d", path);
+    return this;
+  };
+  function PathPlot(path, classList = "") {
+    const pathL = this.add("path", classList);
+    return pathL.PathPlot(path);
+  }
+  plt._svgContainers.forEach(containerClass =>
+    containerClass.prototype.PathPlot = PathPlot
+  );
+}
 
-plt.LinearListPlot = function(xys) {
+plt.ListLinePath = function(xys) {
   let path = "";
   for (const xy of xys) {
     path += ` L ${xy.join(" ")}`;
@@ -330,7 +349,7 @@ plt.LinearListPlot = function(xys) {
   return "M" + path.substring(2);
 }
 
-plt.LinearPlot = function(f, xs) {
+plt.LinePath = function(f, xs) {
   let path = "";
   for (const x of xs) {
     path += ` L ${x} ${f(x)}`;
@@ -338,7 +357,8 @@ plt.LinearPlot = function(f, xs) {
   return "M" + path.substring(2);
 }
 
-plt.BezierPlot = function(f, df, xs) {
+plt.SplinePath = function(f, df, xs) {
+  // todo: autosmooth
   let F = f(xs[0]);
   let dF = df(xs[0]);
   let dx3 = (xs[1] - xs[0]) / 3;
@@ -354,7 +374,7 @@ plt.BezierPlot = function(f, df, xs) {
   return path;
 }
 
-plt.LinearParametric = function(f, ts) {
+plt.ParametricLinePath = function(f, ts) {
   let path = "";
   for (const t of ts) {
     path += ` L ${f(t).join(" ")}`;
@@ -362,7 +382,8 @@ plt.LinearParametric = function(f, ts) {
   return "M" + path.substring(2);
 }
 
-plt.BezierParametric = function(f, df, ts) {
+plt.ParametricSplinePath = function(f, df, ts) {
+  // todo: autosmooth
   let F = f(ts[0]);
   let dF = df(ts[0]);
   let dt3 = (ts[1] - ts[0]) / 3;
@@ -378,7 +399,7 @@ plt.BezierParametric = function(f, df, ts) {
   return path;
 }
 
-plt.BezierListPlot = function(xys) {
+plt.ListSplinePath = function(xys) {
   const n = xys.length - 1; // number of bezier segments
   const n1 = n - 1;
   const c = new Array(n); // temp // todo: -> float32Array
@@ -428,7 +449,7 @@ plt.BezierListPlot = function(xys) {
   return path;
 }
 
-plt.BezierLoopPlot = function(xys) {
+plt.LoopSplinePath = function(xys) {
   // disregard last point if looping
   const n = xys.length - (xys[0][0] === xys[xys.length - 1][0] && xys[0][1] === xys[xys.length - 1][1] ? 1 : 0);
   const n1 = n - 1;
@@ -486,10 +507,12 @@ plt.BezierLoopPlot = function(xys) {
     const i1 = (i + 1) % n;
     path += ` C ${dx[i]} ${dy[i]} ${2*xys[i1][0]-dx[i1]} ${2*xys[i1][1]-dy[i1]} ${xys[i1].join(" ")}`;
   }
-  return path;
+  return path + "z";
 }
 
 plt.ListPlot = function(markupLayer, markers, classList = "") {
+  //todo: calling on a layer creates a group and returns it
+  // calling on a group works with markers there
   if (typeof markers[0] === "number") { // solo marker
     markers = [markers];
   }
@@ -500,8 +523,8 @@ plt.ListPlot = function(markupLayer, markers, classList = "") {
     return marker;
   });
 
-      // path/line versions (for vector layers)
-      //   //markerL.setAttribute("d", `M ${x} ${Math.cos(x)} Z`);
+      // todo: path/line versions (when applied to svg layer)
+      // markerL.setAttribute("d", `M ${x} ${Math.cos(x)} Z`);
       // markerL.setAttribute("x1", x);
       // markerL.setAttribute("x2", x + $Precision);
       // markerL.setAttribute("y1", x/k + t);
