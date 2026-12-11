@@ -374,7 +374,7 @@ plt.Subdivide = function(range, segmN) {
   });
 }
 
-  // submethods
+  // subroutines
 plt.ListLinePath = function(xys) {
   // return "M" + xys.map(xy => xy.join(",")).join(" L");
   const segs = new Array(xys.length);
@@ -445,7 +445,17 @@ plt.ParametricSplinePath = function(f, df, ts) {
   return path;
 }
 
-plt.ListSplinePath = function(xys) {
+plt._isLooping = function(rs) {
+  for (let i = 0; i < rs[0].length; i++) {
+    if (Math.abs(rs[0][i] - rs[rs.length - 1][i]) > $Precision) return false;
+  }
+  return true;
+}
+
+plt.ListSplinePath = function(xys, loop = null) {
+  loop ??= plt._isLooping(xys);
+  if (loop) return plt.LoopSplinePath(xys);
+
   const n = xys.length - 1; // number of bezier segments
   const n1 = n - 1;
   const c = new Array(n); // temp // todo: -> float32Array
@@ -495,9 +505,10 @@ plt.ListSplinePath = function(xys) {
   return path;
 }
 
-plt.LoopSplinePath = function(xys) {
+plt.LoopSplinePath = function(xys, looping = null) {
+  looping ??= plt._isLooping(xys);
   // disregard last point if looping
-  const n = xys.length - (xys[0][0] === xys[xys.length - 1][0] && xys[0][1] === xys[xys.length - 1][1] ? 1 : 0);
+  const n = xys.length - (looping ? 1 : 0);
   const n1 = n - 1;
   const c = new Array(n); // temp
   const u = new Array(n); // cyclic perturbation vector
