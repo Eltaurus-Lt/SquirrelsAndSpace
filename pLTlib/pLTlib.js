@@ -340,7 +340,13 @@ plt.Subdivide = function(range, segmN) {
     this.setAttribute("d", plt.LinePath(f, xs));
     return this;
   };
-  SVGPathElement.prototype.Plot = SVGPathElement.prototype.LinePlot; // alias
+  SVGPathElement.prototype.ParametricLinePlot = function (f, ts) {
+    this.setAttribute("d", plt.ParametricLinePath(f, ts));
+    return this;
+  };
+  // aliases
+  SVGPathElement.prototype.Plot = SVGPathElement.prototype.LinePlot; 
+  SVGPathElement.prototype.ParametricPlot = SVGPathElement.prototype.ParametricLinePlot;
   function PathPlot(path, classList = "") {
     const pathL = this.add("path", classList);
     return pathL.PathPlot(path);
@@ -353,14 +359,22 @@ plt.Subdivide = function(range, segmN) {
     const pathL = this.add("path", classList);
     return pathL.LinePlot(f, xs);
   }
+  function ParametricLinePlot(f, ts, classList = "") {
+    const pathL = this.add("path", classList);
+    return pathL.ParametricLinePlot(f, ts);
+  }
   plt._svgContainers.forEach(containerClass => {
     containerClass.prototype.PathPlot = PathPlot;
     containerClass.prototype.ListLinePlot = ListLinePlot;
     containerClass.prototype.LinePlot = LinePlot;
-    containerClass.prototype.Plot = LinePlot; // alias
+    containerClass.prototype.ParametricLinePlot = ParametricLinePlot;
+    // aliases
+    containerClass.prototype.Plot = LinePlot;
+    containerClass.prototype.ParametricPlot = ParametricLinePlot;
   });
 }
 
+  // submethods
 plt.ListLinePath = function(xys) {
   // return "M" + xys.map(xy => xy.join(",")).join(" L");
   const segs = new Array(xys.length);
@@ -401,11 +415,17 @@ plt.SplinePath = function(f, df, xs) {
 }
 
 plt.ParametricLinePath = function(f, ts) {
-  let path = "";
-  for (const t of ts) {
-    path += ` L ${f(t).join(" ")}`;
+  // return "M" + ts.map(t => {let ft=f(t);`${ft[0]},${ft[1]}`).join(" L");
+  const segs = new Array(ts.length);
+  let ft = f(ts[0]);
+  segs[0] = `M${ft[0]},${ft[1]}`;
+  ft = f(ts[1]);
+  segs[1] = `L${ft[0]},${ft[1]}`;
+  for (let i = 2; i < ts.length; i++) {
+    ft = f(ts[i]);
+    segs[i] = `${ft[0]},${ft[1]}`;
   }
-  return "M" + path.substring(2);
+  return segs.join(" ");
 }
 
 plt.ParametricSplinePath = function(f, df, ts) {
