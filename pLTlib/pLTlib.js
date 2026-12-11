@@ -342,19 +342,25 @@ plt.Subdivide = function(range, segmN) {
 }
 
 plt.ListLinePath = function(xys) {
-  let path = "";
-  for (const xy of xys) {
-    path += ` L ${xy.join(" ")}`;
+  // return "M" + xys.map(xy => xy.join(",")).join(" L");
+  const segs = new Array(xys.length);
+  segs[0] = `M${xys[0][0]},${xys[0][1]}`;
+  segs[1] = `L${xys[1][0]},${xys[1][1]}`;
+  for (let i = 2; i < xys.length; i++) {
+    segs[i] = `${xys[i][0]},${xys[i][1]}`;
   }
-  return "M" + path.substring(2);
+  return segs.join(" ");
 }
 
 plt.LinePath = function(f, xs) {
-  let path = "";
-  for (const x of xs) {
-    path += ` L ${x} ${f(x)}`;
+  // return "M" + xys.map(xy => `${xs[0]},${f(xs[0])}`).join(" L");
+  const segs = new Array(xs.length);
+  segs[0] = `M${xs[0]},${f(xs[0])}`;
+  segs[1] = `L${xs[1]},${f(xs[1])}`;
+  for (let i = 2; i < xs.length; i++) {
+    segs[i] = `${xs[i]},${f(xs[i])}`;
   }
-  return "M" + path.substring(2);
+  return segs.join(" ");
 }
 
 plt.SplinePath = function(f, df, xs) {
