@@ -332,13 +332,33 @@ plt.Subdivide = function(range, segmN) {
     this.setAttribute("d", path);
     return this;
   };
+  SVGPathElement.prototype.ListLinePlot = function (xys) {
+    this.setAttribute("d", plt.ListLinePath(xys));
+    return this;
+  };
+  SVGPathElement.prototype.LinePlot = function (f, xs) {
+    this.setAttribute("d", plt.LinePath(f, xs));
+    return this;
+  };
+  SVGPathElement.prototype.Plot = SVGPathElement.prototype.LinePlot; // alias
   function PathPlot(path, classList = "") {
     const pathL = this.add("path", classList);
     return pathL.PathPlot(path);
   }
-  plt._svgContainers.forEach(containerClass =>
-    containerClass.prototype.PathPlot = PathPlot
-  );
+  function ListLinePlot(xys, classList = "") {
+    const pathL = this.add("path", classList);
+    return pathL.ListLinePlot(xys);
+  }
+  function LinePlot(f, xs, classList = "") {
+    const pathL = this.add("path", classList);
+    return pathL.LinePlot(f, xs);
+  }
+  plt._svgContainers.forEach(containerClass => {
+    containerClass.prototype.PathPlot = PathPlot;
+    containerClass.prototype.ListLinePlot = ListLinePlot;
+    containerClass.prototype.LinePlot = LinePlot;
+    containerClass.prototype.Plot = LinePlot; // alias
+  });
 }
 
 plt.ListLinePath = function(xys) {
