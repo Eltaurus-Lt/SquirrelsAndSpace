@@ -10,7 +10,7 @@ plt.plotDefaults = { // default PlotSettings
   RangePivot: 0 // todo
 };
 
-plt._svgContainers = [SVGSVGElement, SVGGElement, SVGAElement, SVGSwitchElement];
+plt._svgContainers = [SVGSVGElement, SVGGElement, SVGAElement, SVGSwitchElement, SVGClipPathElement, SVGMaskElement];
 
 plt._parseAttribute = function(value) {
   function attr2json(attrstr) {
@@ -633,6 +633,18 @@ plt.ListPlot = function(markupLayer, markers, classList = "") {
       // markerL.setAttribute("y2", x/k + t);
 
 }
+
+// aliases
+plt.ParametricPath = plt.ParametricLinePath;
+// legacy
+plt.LinearPlot = plt.LinePath;
+plt.BezierPlot = plt.SplinePath;
+plt.LinearParametric = plt.ParametricLinePath;
+plt.BezierParametric = plt.ParametricSplinePath;
+plt.LinearListPlot = plt.ListLinePath;
+plt.BezierListPlot = plt.ListSplinePath;
+plt.BezierLoopPlot = plt.LoopSplinePath;
+
 
 /* Solvers */
 
