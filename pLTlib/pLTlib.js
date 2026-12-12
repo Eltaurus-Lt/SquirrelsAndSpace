@@ -332,16 +332,24 @@ plt.Subdivide = function(range, segmN) {
     this.setAttribute("d", path);
     return this;
   };
-  SVGPathElement.prototype.ListLinePlot = function (xys) {
-    this.setAttribute("d", plt.ListLinePath(xys));
-    return this;
-  };
   SVGPathElement.prototype.LinePlot = function (f, xs) {
     this.setAttribute("d", plt.LinePath(f, xs));
     return this;
   };
+  SVGPathElement.prototype.SplinePlot = function (f, df, xs) {
+    this.setAttribute("d", plt.SplinePath(f, df, xs));
+    return this;
+  };
   SVGPathElement.prototype.ParametricLinePlot = function (f, ts) {
     this.setAttribute("d", plt.ParametricLinePath(f, ts));
+    return this;
+  };
+  SVGPathElement.prototype.ParametricSplinePlot = function (f, df, ts) {
+    this.setAttribute("d", plt.ParametricSplinePath(f, df, ts));
+    return this;
+  };
+  SVGPathElement.prototype.ListLinePlot = function (xys) {
+    this.setAttribute("d", plt.ListLinePath(xys));
     return this;
   };
   // aliases
@@ -351,23 +359,41 @@ plt.Subdivide = function(range, segmN) {
     const pathL = this.add("path", classList);
     return pathL.PathPlot(path);
   }
-  const ListLinePlot = function (xys, classList = "") {
-    const pathL = this.add("path", classList);
-    return pathL.ListLinePlot(xys);
-  }
   const LinePlot = function (f, xs, classList = "") {
     const pathL = this.add("path", classList);
     return pathL.LinePlot(f, xs);
+  }
+  const SplinePlot = function (f, df, xs, classList = "") {
+    if (arguments.length === 3 && typeof xs === "string") {
+      classList = xs;
+      xs = undefined; // df is xs
+    }
+    const pathL = this.add("path", classList);
+    return pathL.SplinePlot(f, df, xs);
   }
   const ParametricLinePlot = function (f, ts, classList = "") {
     const pathL = this.add("path", classList);
     return pathL.ParametricLinePlot(f, ts);
   }
+  const ParametricSplinePlot = function (f, df, ts, classList = "") {
+    if (arguments.length === 3 && typeof ts === "string") {
+      classList = ts;
+      ts = undefined; // df is ts
+    }
+    const pathL = this.add("path", classList);
+    return pathL.ParametricSplinePlot(f, df, ts);
+  }
+  const ListLinePlot = function (xys, classList = "") {
+    const pathL = this.add("path", classList);
+    return pathL.ListLinePlot(xys);
+  }
   plt._svgContainers.forEach(containerClass => {
     containerClass.prototype.PathPlot = PathPlot;
-    containerClass.prototype.ListLinePlot = ListLinePlot;
     containerClass.prototype.LinePlot = LinePlot;
+    containerClass.prototype.SplinePlot = SplinePlot;
     containerClass.prototype.ParametricLinePlot = ParametricLinePlot;
+    containerClass.prototype.ParametricSplinePlot = ParametricSplinePlot;
+    containerClass.prototype.ListLinePlot = ListLinePlot;
     // aliases
     containerClass.prototype.Plot = LinePlot;
     containerClass.prototype.ParametricPlot = ParametricLinePlot;
@@ -387,7 +413,7 @@ plt.ListLinePath = function(xys) {
   const dpts = new Array(xys.length);
   dpts[0] = `M${xys[0][0]},${xys[0][1]}`;
   dpts[1] = `L${xys[1][0]},${xys[1][1]}`;
-  for (let i = 2; i < dpts.length; i++) {
+  for (let i = 2; i < xys.length; i++) {
     dpts[i] = `${xys[i][0]},${xys[i][1]}`;
   }
   return dpts.join(" ");
@@ -398,15 +424,15 @@ plt.LinePath = function(f, xs) {
   const dpts = new Array(xs.length);
   dpts[0] = `M${xs[0]},${f(xs[0])}`;
   dpts[1] = `L${xs[1]},${f(xs[1])}`;
-  for (let i = 2; i < dpts.length; i++) {
+  for (let i = 2; i < xs.length; i++) {
     dpts[i] = `${xs[i]},${f(xs[i])}`;
   }
   return dpts.join(" ");
 }
 
 plt.SplinePath = function(f, df, xs) {
-  if (arguments.length === 2) { // no derivative => use autosmoothing
-    return plt.ListSplinePath(plt.List(f, df), false); // df = xs when called with 2 arguments
+  if (xs === undefined) { // no derivative => use autosmoothing
+    return plt.ListSplinePath(plt.List(f, df), false); // df is xs when called with 2 arguments
   }
   // explicit bezier tangents (higher accuracy, additional setup, risk of instability for oscillating functions)
   const dpts = new Array(xs.length);
@@ -417,7 +443,7 @@ plt.SplinePath = function(f, df, xs) {
     dpts[i] = `${xs[i]-dx3prev},${F-dF*dx3prev} ${xs[i]},${F} ${xs[i]+dx3},${F+dF*dx3}`; // i-th anchor point + left and right handles
   }
   F = f(xs[xs.length-1]); dF = df(xs[xs.length-1]);
-  dpts[xs.length - 1] = `${xs[xs.length-1]-dx3},${F-dF*dx3} ${xs[xs.length-1]},${F}`; // last anchor point + left handle
+  dpts[xs.length-1] = `${xs[xs.length-1]-dx3},${F-dF*dx3} ${xs[xs.length-1]},${F}`; // last anchor point + left handle
   return dpts.join(" ");
 }
 
@@ -428,28 +454,27 @@ plt.ParametricLinePath = function(f, ts) {
   dpts[0] = `M${ft[0]},${ft[1]}`;
   ft = f(ts[1]);
   dpts[1] = `L${ft[0]},${ft[1]}`;
-  for (let i = 2; i < dpts.length; i++) {
+  for (let i = 2; i < ts.length; i++) {
     ft = f(ts[i]);
     dpts[i] = `${ft[0]},${ft[1]}`;
   }
   return dpts.join(" ");
 }
 
-plt.ParametricSplinePath = function(f, df, ts) {
-  // todo: autosmooth
-  let F = f(ts[0]);
-  let dF = df(ts[0]);
-  let dt3 = (ts[1] - ts[0]) / 3;
-  let path = `M ${F.join(" ")} C ${F[0] + dt3 * dF[0]} ${F[1] + dt3 * dF[1]}`;
-  for (let i = 1; i < ts.length - 1; i++) {
-    F = f(ts[i]); dF = df(ts[i]);
-    path += ` ${F[0] - dt3 * dF[0]} ${F[1] - dt3 * dF[1]} ${F[0]} ${F[1]}`;
-    dt3 = (ts[i + 1] - ts[i]) / 3;
-    path += ` C ${F[0] + dt3 * dF[0]} ${F[1] + dt3 * dF[1]}`;
+plt.ParametricSplinePath = function(f, df, ts) { 
+  if (ts === undefined) { // no derivative => use autosmoothing
+    return plt.ListSplinePath(plt.ParametricList(f, df)); // df = ts when called with 2 arguments | todo: loop?
   }
-  F = f(ts[ts.length - 1]); dF = df(ts[ts.length - 1]);
-  path += ` ${F[0] - dt3 * dF[0]} ${F[1] - dt3 * dF[1]} ${F[0]} ${F[1]}`;
-  return path;
+  const dpts = new Array(ts.length);
+  let F = f(ts[0]), dF = df(ts[0]), dt3 = (ts[1]-ts[0])/3, dt3prev;
+  dpts[0] = `M${F[0]},${F[1]} C${F[0]+dF[0]*dt3},${F[1]+dF[1]*dt3}`;
+  for (let i = 1; i < ts.length - 1; i++) {
+    dt3prev = dt3; F = f(ts[i]); dF = df(ts[i]); dt3 = (ts[i+1]-ts[i])/3;
+    dpts[i] = `${F[0]-dF[0]*dt3prev},${F[1]-dF[1]*dt3prev} ${F[0]},${F[1]} ${F[0]+dF[0]*dt3},${F[1]+dF[1]*dt3}`;
+  }
+  F = f(ts[ts.length-1]); dF = df(ts[ts.length-1]);
+  dpts[ts.length-1] = `${F[0]-dF[0]*dt3},${F[1]-dF[1]*dt3} ${F[0]},${F[1]}`;
+  return dpts.join(" ");
 }
 
 plt._isLooping = function(rs) {
