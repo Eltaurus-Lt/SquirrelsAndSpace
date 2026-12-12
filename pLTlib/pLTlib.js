@@ -375,57 +375,64 @@ plt.Subdivide = function(range, segmN) {
 }
 
   // subroutines
+plt.List = function(f, xs) {
+  return xs.map(x => [x, f(x)]);
+}
+plt.ParametricList = function(f, ts) {
+  return ts.map(t => f(t));
+}
+
 plt.ListLinePath = function(xys) {
   // return "M" + xys.map(xy => xy.join(",")).join(" L");
-  const segs = new Array(xys.length);
-  segs[0] = `M${xys[0][0]},${xys[0][1]}`;
-  segs[1] = `L${xys[1][0]},${xys[1][1]}`;
-  for (let i = 2; i < xys.length; i++) {
-    segs[i] = `${xys[i][0]},${xys[i][1]}`;
+  const dpts = new Array(xys.length);
+  dpts[0] = `M${xys[0][0]},${xys[0][1]}`;
+  dpts[1] = `L${xys[1][0]},${xys[1][1]}`;
+  for (let i = 2; i < dpts.length; i++) {
+    dpts[i] = `${xys[i][0]},${xys[i][1]}`;
   }
-  return segs.join(" ");
+  return dpts.join(" ");
 }
 
 plt.LinePath = function(f, xs) {
   // return "M" + xys.map(xy => `${xs[0]},${f(xs[0])}`).join(" L");
-  const segs = new Array(xs.length);
-  segs[0] = `M${xs[0]},${f(xs[0])}`;
-  segs[1] = `L${xs[1]},${f(xs[1])}`;
-  for (let i = 2; i < xs.length; i++) {
-    segs[i] = `${xs[i]},${f(xs[i])}`;
+  const dpts = new Array(xs.length);
+  dpts[0] = `M${xs[0]},${f(xs[0])}`;
+  dpts[1] = `L${xs[1]},${f(xs[1])}`;
+  for (let i = 2; i < dpts.length; i++) {
+    dpts[i] = `${xs[i]},${f(xs[i])}`;
   }
-  return segs.join(" ");
+  return dpts.join(" ");
 }
 
 plt.SplinePath = function(f, df, xs) {
-  // todo: autosmooth
-  let F = f(xs[0]);
-  let dF = df(xs[0]);
-  let dx3 = (xs[1] - xs[0]) / 3;
-  let path = `M ${xs[0]} ${F} C ${xs[0] + dx3} ${F + dx3 * dF}`;
-  for (let i = 1; i < xs.length - 1; i++) {
-    F = f(xs[i]); dF = df(xs[i]);
-    path += ` ${xs[i] - dx3} ${F - dx3 * dF} ${xs[i]} ${F}`;
-    dx3 = (xs[i + 1] - xs[i]) / 3;
-    path += ` C ${xs[i] + dx3} ${F + dx3 * dF}`;
+  if (arguments.length === 2) { // no derivative => use autosmoothing
+    return plt.ListSplinePath(plt.List(f, df), false); // df = xs when called with 2 arguments
   }
-  F = f(xs[xs.length - 1]); dF = df(xs[xs.length - 1]);
-  path += ` ${xs[xs.length - 1] - dx3} ${F - dx3 * dF} ${xs[xs.length - 1]} ${F}`;
-  return path;
+  // explicit bezier tangents (higher accuracy, additional setup, risk of instability for oscillating functions)
+  const dpts = new Array(xs.length);
+  let F = f(xs[0]), dF = df(xs[0]), dx3 = (xs[1]-xs[0])/3, dx3prev;
+  dpts[0] = `M${xs[0]},${F} C${xs[0]+dx3},${F+dF*dx3}`; // first anchor point + right handle
+  for (let i = 1; i < xs.length - 1; i++) {
+    dx3prev = dx3; F = f(xs[i]); dF = df(xs[i]); dx3 = (xs[i+1]-xs[i])/3; 
+    dpts[i] = `${xs[i]-dx3prev},${F-dF*dx3prev} ${xs[i]},${F} ${xs[i]+dx3},${F+dF*dx3}`; // i-th anchor point + left and right handles
+  }
+  F = f(xs[xs.length-1]); dF = df(xs[xs.length-1]);
+  dpts[xs.length - 1] = `${xs[xs.length-1]-dx3},${F-dF*dx3} ${xs[xs.length-1]},${F}`; // last anchor point + left handle
+  return dpts.join(" ");
 }
 
 plt.ParametricLinePath = function(f, ts) {
   // return "M" + ts.map(t => {let ft=f(t);`${ft[0]},${ft[1]}`).join(" L");
-  const segs = new Array(ts.length);
+  const dpts = new Array(ts.length);
   let ft = f(ts[0]);
-  segs[0] = `M${ft[0]},${ft[1]}`;
+  dpts[0] = `M${ft[0]},${ft[1]}`;
   ft = f(ts[1]);
-  segs[1] = `L${ft[0]},${ft[1]}`;
-  for (let i = 2; i < ts.length; i++) {
+  dpts[1] = `L${ft[0]},${ft[1]}`;
+  for (let i = 2; i < dpts.length; i++) {
     ft = f(ts[i]);
-    segs[i] = `${ft[0]},${ft[1]}`;
+    dpts[i] = `${ft[0]},${ft[1]}`;
   }
-  return segs.join(" ");
+  return dpts.join(" ");
 }
 
 plt.ParametricSplinePath = function(f, df, ts) {
@@ -568,8 +575,8 @@ plt.LoopSplinePath = function(xys, looping = null) {
 }
 
 plt.ListPlot = function(markupLayer, markers, classList = "") {
-  //todo: calling on a layer creates a group and returns it
-  // calling on a group works with markers there
+  //todo: calling on a non-group container creates a marker group and returns it
+  // calling on a group works with markers there; hidden if the current number is less than total, cleanup on export
   if (typeof markers[0] === "number") { // solo marker
     markers = [markers];
   }
