@@ -352,6 +352,10 @@ plt.Subdivide = function(range, segmN) {
     this.setAttribute("d", plt.ListLinePath(xys));
     return this;
   };
+  SVGPathElement.prototype.ListSplinePlot = function (xys, loop) {
+    this.setAttribute("d", plt.ListSplinePath(xys, loop));
+    return this;
+  };
   // aliases
   SVGPathElement.prototype.Plot = SVGPathElement.prototype.LinePlot; 
   SVGPathElement.prototype.ParametricPlot = SVGPathElement.prototype.ParametricLinePlot;
@@ -387,6 +391,14 @@ plt.Subdivide = function(range, segmN) {
     const pathL = this.add("path", classList);
     return pathL.ListLinePlot(xys);
   }
+  const ListSplinePlot = function (xys, loop, classList = "") {
+    if (arguments.length === 2 && typeof loop === "string") {
+      classList = loop;
+      loop = undefined;
+    }
+    const pathL = this.add("path", classList);
+    return pathL.ListSplinePlot(xys, loop);
+  }
   plt._svgContainers.forEach(containerClass => {
     containerClass.prototype.PathPlot = PathPlot;
     containerClass.prototype.LinePlot = LinePlot;
@@ -394,6 +406,7 @@ plt.Subdivide = function(range, segmN) {
     containerClass.prototype.ParametricLinePlot = ParametricLinePlot;
     containerClass.prototype.ParametricSplinePlot = ParametricSplinePlot;
     containerClass.prototype.ListLinePlot = ListLinePlot;
+    containerClass.prototype.ListSplinePlot = ListSplinePlot;
     // aliases
     containerClass.prototype.Plot = LinePlot;
     containerClass.prototype.ParametricPlot = ParametricLinePlot;
@@ -484,7 +497,7 @@ plt._isLooping = function(rs) {
   return true;
 }
 
-plt.ListSplinePath = function(xys, loop = null) {
+plt.ListSplinePath = function(xys, loop) {
   loop ??= plt._isLooping(xys);
   if (loop) return plt.LoopSplinePath(xys);
 
