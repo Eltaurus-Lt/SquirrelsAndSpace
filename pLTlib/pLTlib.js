@@ -146,22 +146,24 @@ plt._addadddivmethod = function(parentL) { // todo: move to a closure (along wit
 }
 
 document.querySelectorAll("div.Plot").forEach(plotL => {
-  const plotSettings = plt.getPlotSettings(plotL);
+  plotL.plotSettings = plt.getPlotSettings(plotL);
 
-  const RangeX = plotSettings["Right"] - plotSettings["Left"];
-  const RangeY = plotSettings["Top"] - plotSettings["Bottom"];
+  const RangeX = plotL.plotSettings["Right"] - plotL.plotSettings["Left"];
+  const RangeY = plotL.plotSettings["Top"] - plotL.plotSettings["Bottom"];
   const Px = 100 / RangeX;;
   const Py = 100 / RangeY;
   
+
   /* Vector Layers */
   plotL.querySelectorAll("svg.Layer").forEach(layer => {
-    layer.style.aspectRatio = plotSettings["AspectRatio"];
+    layer.style.aspectRatio = plotL.plotSettings["AspectRatio"];
     layer.setAttribute("preserveAspectRatio", "none");
 
     // set viewboxes
-    layer.setAttribute('viewBox', `${plotSettings["Left"]} ${plotSettings["Bottom"]} ${RangeX} ${RangeY}`);
+    layer.setAttribute('viewBox', `${plotL.plotSettings["Left"]} ${plotL.plotSettings["Bottom"]} ${RangeX} ${RangeY}`);
   });
 
+  
   /* Markup Layers */
   function addTick([axisL, tag, P], [start, tick], sub = false) {
     let pos, label;
@@ -185,16 +187,16 @@ document.querySelectorAll("div.Plot").forEach(plotL => {
     } else if (pos - 0 < 0) {
       tickL.classList.add("negative");
     }
-    tickL.style[start.toLowerCase()] = `${(pos - plotSettings[start]) * P}%`;
+    tickL.style[start.toLowerCase()] = `${(pos - plotL.plotSettings[start]) * P}%`;
     return tickL;
   }
   function addTicks([axisL, tag, P], [start, end], [ticks, subticks]) {
     const subs = Math.round(subticks) || 1;
-    const iStart = Math.floor((plotSettings[start] - 0) / ticks) * subs;
-    const iEnd = Math.ceil((plotSettings[end] - 0) / ticks) * subs;
+    const iStart = Math.floor((plotL.plotSettings[start] - 0) / ticks) * subs;
+    const iEnd = Math.ceil((plotL.plotSettings[end] - 0) / ticks) * subs;
     for (let i = iStart; i <= iEnd; i++) {
       const pos = ticks * i / subs + 0;
-      if (pos < plotSettings[start] || pos > plotSettings[end]) continue;
+      if (pos < plotL.plotSettings[start] || pos > plotL.plotSettings[end]) continue;
       addTick([axisL, tag, P], [start, pos], i % subs !== 0);
     }
   }
@@ -208,8 +210,8 @@ document.querySelectorAll("div.Plot").forEach(plotL => {
     const attrs = plt._getMarkupAttributes(layer);
 
     /* setting scale */
-    layer.style.left = `${(0 - plotSettings["Left"]) * Px}%`;
-    layer.style.bottom = `${(0 - plotSettings["Bottom"]) * Py}%`;
+    layer.style.left = `${(0 - plotL.plotSettings["Left"]) * Px}%`;
+    layer.style.bottom = `${(0 - plotL.plotSettings["Bottom"]) * Py}%`;
     layer.style.width = `${100 * Px}%`;
     layer.style.height = `${100 * Py}%`;
 
@@ -218,7 +220,7 @@ document.querySelectorAll("div.Plot").forEach(plotL => {
       const axisY = layer.add("Axis Y");
       axisY.add = plt._addadddivmethod(axisY);
       
-      axisY.style.bottom = `${plotSettings["Bottom"]}%`;
+      axisY.style.bottom = `${plotL.plotSettings["Bottom"]}%`;
       axisY.style.height = `${RangeY}%`;
       axisY.style.left = `${0}%`;
 
@@ -248,7 +250,7 @@ document.querySelectorAll("div.Plot").forEach(plotL => {
       const axisX = layer.add("Axis X");
       axisX.add = plt._addadddivmethod(axisX);
 
-      axisX.style.left = `${plotSettings["Left"]}%`;
+      axisX.style.left = `${plotL.plotSettings["Left"]}%`;
       axisX.style.width = `${RangeX}%`;
       axisX.style.bottom = `${0}%`;
 
@@ -267,7 +269,7 @@ document.querySelectorAll("div.Plot").forEach(plotL => {
         axisX.add("Arrowhead X Left");
       }
 
-       /* Label */
+      /* Label */
       if (attrs["AxisLabelX"]) {
         axisX.add("Label X").innerHTML = attrs["AxisLabelX"];
       }
@@ -275,6 +277,21 @@ document.querySelectorAll("div.Plot").forEach(plotL => {
 
   });
   
+    
+  /* Raster Layers */
+  plotL.querySelectorAll("canvas.Layer").forEach(layer => {
+    // resolution px per plot unit -> widht/ height
+    layer.ctx = layer.getContext('2d');
+    layer.fromPlotVec = function (dx,dy) {
+      return [layer.width*dx/RangeX, layer.height*dy/RangeY];
+    };
+    layer.fromPlot = function (x,y) {
+      return [layer.width*(x - plotL.plotSettings["Left"]) / RangeX, layer.height*(1 - (y - plotL.plotSettings["Bottom"]) / RangeY)];
+    };
+    layer.arc = function (x, y, r, a0, a1) {
+      this.ctx.ellipse(...this.fromPlot(x, y), ...this.fromPlotVec(r, r), 0, -a1, -a0);
+    };
+  });
 });
 
 
@@ -414,7 +431,7 @@ plt.Subdivide = function(range, segmN) {
 }
 
   // subroutines
-plt.List = function(f, xs) {
+plt.List = function(f, xs) { // todo: convert to for for optimization
   return xs.map(x => [x, f(x)]);
 }
 plt.ParametricList = function(f, ts) {

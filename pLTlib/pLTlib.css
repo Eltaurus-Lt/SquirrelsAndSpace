@@ -107,17 +107,17 @@ body {
 
 
 /* Layers */
-
 div.Plot > * {
   display: block;
   position: absolute;
 }
-/* Vector */
+  /* Vector */
 div.Plot svg.Layer {
   width: auto;
   height: 100%;
   inset: 0;
-
+}
+div.Plot svg.Layer {
   scale: 1 -1;
 }
 div.Plot svg.Layer:first-of-type {
@@ -126,13 +126,21 @@ div.Plot svg.Layer:first-of-type {
 :where(svg.Layer) * { 
   vector-effect: non-scaling-stroke;
 }
-/* Markup */
+  /* Markup */
 div.Layer > * { 
   display: block;
   position: absolute;
   translate: -50% 50%;
 }
+  /* Raster */
+div.Plot canvas.Layer {
+  width: 100%;
+  height: 100%;
+  inset: 0;
 
+  image-rendering: crisp-edges; /* fallback */
+  image-rendering: pixelated;
+}
 
 /* Axes */
 .Axis {
