@@ -286,11 +286,45 @@ document.querySelectorAll("div.Plot").forEach(plotL => {
       return [layer.width*dx/RangeX, layer.height*dy/RangeY];
     };
     layer.fromPlot = function (x,y) {
-      return [layer.width*(x - plotL.plotSettings["Left"]) / RangeX, layer.height*(1 - (y - plotL.plotSettings["Bottom"]) / RangeY)];
+      return [layer.width*(x - plotL.plotSettings["Left"]) / RangeX , layer.height*(1 - (y - plotL.plotSettings["Bottom"]) / RangeY) ]; // todo?: -0.5
+    };
+    layer.toPlot = function (x,y) {
+      return [
+        RangeX * (x + .5) / layer.width + plotL.plotSettings["Left"], 
+        RangeY * (1 - (y + .5) / layer.height) + plotL.plotSettings["Bottom"]
+      ];
     };
     layer.arc = function (x, y, r, a0, a1) {
       this.ctx.ellipse(...this.fromPlot(x, y), ...this.fromPlotVec(r, r), 0, -a1, -a0);
     };
+
+    // unique methods
+    layer.map = function (colorFunction) {
+      const imageData = this.ctx.createImageData(this.width, this.height);
+      for (let y = 0; y < this.height; y++) {
+        for (let x = 0; x < this.width; x++) {
+          const color = colorFunction(...this.toPlot(x, y));
+          const i = (y * this.width + x) * 4;
+          if (typeof color === "number") { // bw image
+            imageData.data[i]     = color * 255; // r
+            imageData.data[i + 1] = color * 255; // g
+            imageData.data[i + 2] = color * 255; // b
+            imageData.data[i + 3] = 255; // a
+          } else if (color.length < 3) { // bw(a) image
+            imageData.data[i]     = color[0] * 255; // r
+            imageData.data[i + 1] = color[0] * 255; // g
+            imageData.data[i + 2] = color[0] * 255; // b
+            imageData.data[i + 3] = (color[1] ?? 1) * 255; // a
+          } else { // rgb(a) image
+            imageData.data[i]     = color[0] * 255; // r
+            imageData.data[i + 1] = color[1] * 255; // g
+            imageData.data[i + 2] = color[2] * 255; // b
+            imageData.data[i + 3] = (color[3] ?? 1) * 255; // a
+          } 
+        }
+      }
+      this.ctx.putImageData(imageData, 0, 0);
+    }
   });
 });
 
