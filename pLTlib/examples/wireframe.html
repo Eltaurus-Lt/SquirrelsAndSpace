@@ -5,16 +5,30 @@
   <script defer src="../pLTlib.js"></script>
   <link rel="stylesheet" href="../pLTlib.css">
   <script defer src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-mml-chtml.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/110/three.min.js"></script>
 
   <style>
 
     svg.Layer {
-      border: 1px black solid;
+      outline: 1px black solid;
     }
 
     body {
-      max-width: 600px;
+      max-width: 100vh;/*600px;*/
+      background: #000e;
       margin: 0 auto;
+
+      /* selection */
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+      -khtml-user-select: none;
+      -moz-user-select: none;
+      -ms-user-select: none;
+    }
+    html.grabbing,
+    html.grabbing .Plot {
+      cursor: grabbing;
     }
     @media(min-width: 600px) {
       body {
@@ -29,139 +43,438 @@
     }
 
     .PlotLine {
-      stroke: rgb(40, 221, 40);
+      stroke: #1119;#fff5; rgb(40, 221, 40); forestgreen;
+      stroke-width: 1;
+      /* stroke-dasharray: 10; */
+    }
+    .hintLine {
+      stroke: white;
+      stroke-width: 2;
     }
     .Plot {
       background: black;
+      --Color: rgb(40, 221, 40);
+      cursor: grab;
+
+      container-type: inline-size;
     }
 
+    div.Layer3D {
+      transform-origin: bottom left;
+      transform-style: preserve-3d;
+      transform: 
+        perspective(calc(50cqw * var(--fov-ctg)))
+        translateZ(calc(50cqw * var(--fov-ctg) * (1 - 1 / var(--camera-zoom)) ))
+        rotateX(var(--camera-long)) 
+        rotateZ(var(--camera-lat));
+    }
 
+    #planeOutline {
+      outline: 2px solid cyan;
+    }
+
+    .shapeLabel {
+      color: white;
+      text-decoration: underline;
+    }
   </style>
   </head>
   <body>
 
-    <div class="Plot" PlotRange=2 AspectRatio=1>
-      <svg class="Layer"></svg> 
-      <div class="Layer"></div>
+    <div class="Plot" MouseControl="[10,0]" PlotRange=2.2 AspectRatio=1>
+      <svg class="Layer"></svg>
+      <canvas class="Layer Layer3D" id="threex" width="512" height="512"></canvas>
+      <svg class="Layer" id="overlay"></svg>
+      <div class="Layer" Axes Ticks="1">
+        <span class="shapeLabel" style="left: 1%; bottom: 1%; translate: none; text-decoration: underline;">Cone</span>
+        <span id=sphereLabel class="shapeLabel" >Sphere</span>
+        <span id=torusLabel class="shapeLabel" >Torus</span>
+      </div>
+      <div class="Layer Layer3D">
+        <span class="shapeLabel" style="left: -.75%; bottom: -1.27%;
+        /* outline: limegreen 1px solid;  */
+        transform: rotateX(-90deg); transform-origin: center bottom;
+        translate: -50% 0;">Frustum</span>
+        <div id="planeOutline" style="width: 3%; height: 3%; left: 0; bottom: 0"></div>
+        <div style="width: 10px; height: 10px; left: 1.5%; bottom: 1.5%; background: yellow;"></div>
+      </div>
     </div>
-    <br>
-
-    tilt
-    <input pltvar="α" type=range min=0 max=3.141592653589793 step=any value=1> 
-    rotate
-    <input pltvar="φ" type=range min=0 max=6.283185307179586 step=any value=1> 
-
 
     <script>
       const π = Math.PI;
       const cos = Math.cos; 
       const sin = Math.sin;
 
-      const imgL = document.querySelector("svg.Layer");
+      const imgL = document.querySelector("#overlay");
       const markL = document.querySelector("div.Layer");
 
       // todo: dashed behind
       // todo: mouse controls draft
       // todo: rmb save to svg draft
-      const cameraProject = ({α, φ, d = 4, h = 3} = {}) => {
-        const cα = cos(α), sα = sin(α);
-        const cφ = cos(φ), sφ = sin(φ);
+      // todo: rmb copy camera parameters
+      const cameraProject = ({α1, φ1, d, fl} = {}) => {
+        const cα = cos(α1), sα = sin(α1);
+        const cφ = cos(φ1), sφ = sin(φ1);
         const RM = [[     cφ,     sφ,  0 ],
                     [ -sφ*cα,  cφ*cα, sα ],
                     [  sφ*sα, -cφ*sα, cα ]];
         return function(r) {
           const ρ = new Array(3);
           for (let i = 0; i < 3; i++) {
-            ρ[i] = 0;
-            for (let j = 0; j < 3; j++) {
-              ρ[i] += RM[i][j] * r[j];
-            }
+            ρ[i] = RM[i][0] * r[0] + RM[i][1] * r[1] + RM[i][2] * r[2];
           }
           ρ[2] -=d; // distance to camera
-          const k = - h / ρ[2];
+          const k = - fl / ρ[2];
           return [ k*ρ[0], k*ρ[1] ];
         };
       }
 
       document.addEventListener("DOMContentLoaded", () => {
+        const plotL = document.querySelector(".Plot");
+        const d = 3.5, fl = 3;
+        plotL.style.setProperty("--fov-ctg", fl / plotL.plotSettings["PlotRange"]);
+        plotL.style.setProperty("--camera-zoom", fl/d);
 
-      planeL = imgL.add("path", "PlotLine");
-      frustumL = imgL.add("path", "PlotLine");
-      sphereL = imgL.add("path", "PlotLine");
-      coneL = imgL.add("path", "PlotLine");
-      torusL = imgL.add("path", "PlotLine");
-      // const PyramidKnot = [[-1,1,-1],[-1,-1,-1],[0,0,1],[-1,1,-1],[1,1,-1],[0,0,1],[1,-1,-1],[1,1,-1]];
-
-      const Plane = [[-1.5, -1.5, 0],[1.5, -1.5, 0],[1.5, 1.5, 0],[-1.5, 1.5, 0]];
-
-      const A = 1, a = .7, h = .8;
-      const Frustum = [[-.75-A/2, -.75-A/2, 0], [-.75-A/2, -.75+A/2, 0], [-.75+A/2, -.75+A/2, 0], [-.75+A/2, -.75-A/2, 0],
-                      [-.75+a/2, -.75-a/2, h], [-.75+a/2, -.75+a/2, h], [-.75-a/2, -.75+a/2, h], [-.75-a/2, -.75-a/2, h]];
-
-      const R = 0.56, hc = 1, cN = 4 /*x2*/;
-      const Cone = plt.Subdivide( [0, 2*π], cN*2 ).map(φ=>[ .75+R*cos(φ), .75+R*sin(φ), 0 ]);
-            Cone[0] = [.75, .75, hc];
-
-      const sR = .5, sM = 3 /*x2*/, sP = 3 /*x2+2*/;
-      const Sphere = plt.Subdivide( [0, π], sM ).slice(0, -1).map( Ψ => {
-        const cΨ = cos(Ψ), sΨ = sin(Ψ);
-        return plt.Subdivide( [0, 2*π], 2*sP+2 ).slice(0, -1).map( φ => {
-          const cφ = cos(φ), sφ = sin(φ);
-          return [ -.75+sR*sφ*cΨ, .75+sR*sφ*sΨ, sR + sR*cφ ];
+        // three.map((x,y) => x*x + y*y < 1 ? 1: [0,0]);
+        const renderer = new THREE.WebGLRenderer({ 
+          canvas: document.getElementById('threex') ,
+          antialias: true
         });
-      });
+        const scene = new THREE.Scene();
+        const camera = new THREE.PerspectiveCamera();
 
-      const tR = .45, tr = .17, tM = 6, tP = 4;
-      const Torus = plt.Subdivide( [0, 2*π], tM ).slice(0, -1).map( Ψ => {
-        const cΨ = cos(Ψ), sΨ = sin(Ψ);
-        return plt.Subdivide( [0, 2*π], tP ).slice(0, -1).map( φ => {
-          const cφ = cos(φ), sφ = sin(φ);
-          return [ .75 + (tR+tr*sφ)*cΨ, -.75 + (tR+tr*sφ)*sΨ, .25 + tr*cφ ];
+        camera.fov = 2 * Math.atan2(plotL.plotSettings["PlotRange"], fl / plotL.plotSettings["AspectRatio"]) * 180 / Math.PI;
+        camera.updateProjectionMatrix();
+        camera.up.set(0, 0, 1);
+        
+
+
+        planeL = imgL.add("path", "PlotLine");
+        frustumL = imgL.add("path", "PlotLine");
+        sphereL = imgL.add("path", "PlotLine");
+        coneL = imgL.add("path", "PlotLine");
+        torusL = imgL.add("path", "PlotLine");
+        coneLine = imgL.add("path", "hintLine");
+        // const PyramidKnot = [[-1,1,-1],[-1,-1,-1],[0,0,1],[-1,1,-1],[1,1,-1],[0,0,1],[1,-1,-1],[1,1,-1]];
+
+        const Plane = [[-1.5, -1.5, 0],[1.5, -1.5, 0],[1.5, 1.5, 0],[-1.5, 1.5, 0]];
+
+        const A = 1, a = .7, h = .8;
+        const Frustum = [[-.75-A/2, -.75-A/2, 0], [-.75-A/2, -.75+A/2, 0], [-.75+A/2, -.75+A/2, 0], [-.75+A/2, -.75-A/2, 0],
+                        [-.75+a/2, -.75-a/2, h], [-.75+a/2, -.75+a/2, h], [-.75-a/2, -.75+a/2, h], [-.75-a/2, -.75-a/2, h]];
+
+        const R = 0.56, hc = 1, cN = 4 /*x2*/;
+        const Cone = plt.Subdivide( [0, 2*π], cN*2 ).map(φ=>[ .75+R*cos(φ), .75+R*sin(φ), 0 ]);
+              Cone[0] = [.75, .75, hc];
+
+        const sR = .5, sM = 3 /*x2*/, sP = 3 /*x2+2*/;
+        const Sphere = plt.Subdivide( [0, π], sM ).slice(0, -1).map( Ψ => {
+          const cΨ = cos(Ψ), sΨ = sin(Ψ);
+          return plt.Subdivide( [0, 2*π], 2*sP+2 ).slice(0, -1).map( φ => {
+            const cφ = cos(φ), sφ = sin(φ);
+            return [ -.75+sR*sφ*cΨ, .75+sR*sφ*sΨ, sR + sR*cφ ];
+          });
         });
+
+        const tR = .45, tr = .17, tM = 6, tP = 4;
+        const Torus = plt.Subdivide( [0, 2*π], tM ).slice(0, -1).map( Ψ => {
+          const cΨ = cos(Ψ), sΨ = sin(Ψ);
+          return plt.Subdivide( [0, 2*π], tP ).slice(0, -1).map( φ => {
+            const cφ = cos(φ), sφ = sin(φ);
+            return [ .75 + (tR+tr*sφ)*cΨ, -.75 + (tR+tr*sφ)*sΨ, .25 + tr*cφ ];
+          });
+        });
+
+        const plane = new THREE.Mesh(
+          new THREE.PlaneGeometry(3, 3),
+          new THREE.MeshBasicMaterial({ 
+            color: 0x444444,
+            side: THREE.DoubleSide // material property !!
+          }),
+        );
+        const cone = new THREE.Mesh(
+          new THREE.ConeGeometry(R, hc, 16*8), 
+          new THREE.MeshLambertMaterial()
+        );
+        cone.rotation.x = Math.PI / 2;
+        cone.position.set(0.75,  0.75, hc / 2);
+        plane.position.set(0,0,-.001);
+        const sphere = new THREE.Mesh (
+          new THREE.SphereGeometry(sR, 2*8, 2*6), 
+          new THREE.MeshStandardMaterial({ color: 0x4488ff })
+        );
+        sphere.position.set(-.75, .75, sR);
+        const torus = new THREE.Mesh (
+          new THREE.TorusGeometry(tR,tr,4*tP,4*tM),
+          new THREE.MeshStandardMaterial({ color: 0x888888 })
+        );
+        torus.position.set(.75, -.75, .25);
+        const frustumShape = new THREE.BufferGeometry();
+        frustumShape.setAttribute(
+          'position',
+          new THREE.Float32BufferAttribute(Frustum.flat(), 3)
+        );
+        frustumShape.setIndex([
+          0, 1, 2,
+          0, 2, 3,
+          0, 6, 1,
+          0, 7, 6,
+          1, 5, 2,
+          1, 6, 5,
+          2, 5, 4,
+          2, 4, 3,
+          3, 7, 0,
+          3, 4, 7,
+          7, 5, 6,
+          7, 4, 5
+        ]);
+        frustumShape.computeVertexNormals();
+        const frustum = new THREE.Mesh (
+          frustumShape,
+          new THREE.MeshStandardMaterial({ color: 0x222222 })
+        );
+        scene.add(cone, plane, sphere, torus, frustum);
+
+        const light = new THREE.DirectionalLight(0xffffff, 1.5);
+        light.position.set(5, 5, 10);
+        light.target.position.set(0, 0, 0);
+        scene.add(light, new THREE.AmbientLight(0xffffff, 0.2));
+
+        // markL.ListPlot(pts);
+
+        const cam = document.querySelector("[MouseControl]");
+        plt.vars.φ1 = 1;
+        plt.vars.α1 = 1;
+
+        // cam.addEventListener("mousemove", ev => {
+        //   // console.log(`${plt.vars.φ} ${plt.vars.φ + ev.movementX}`);
+        //   plt.vars.φ1 -= .01 * ev.movementX;
+        //   plt.vars.α1 -= .01 * ev.movementY;
+        //   plt.update();
+        // });
+        
+        
+        const pointers = new Map(); // multi-touch support
+        function addPointer(ev) {
+          document.documentElement.classList.add('grabbing');
+          pointers.set(ev.pointerId, ev);
+        }
+        plotL.addEventListener('pointerdown', ev => {
+          addPointer(ev);
+          // if (pointers.size === 1) {
+          //   // init panning
+          //   imgL.prevPos = [ev.clientX, ev.clientY];
+          //   // init swipe
+          //   swipe.t0 = performance.now();
+          //   swipe.r0 = [ev.clientX, ev.clientY];
+          // } else if (pointers.size === 2) {
+          //   // init pinch zoom
+          //   imgL.prevCirc = pointerCirc([...pointers.values()]);
+          //   // cancel swipe
+          //   delete swipe.t0;
+          // }
+        });
+        ['pointerup', 'pointerleave'].forEach( trigger =>
+          document.documentElement.addEventListener(trigger, ev => {
+            pointers.delete(ev.pointerId);
+            if (!pointers.size) {
+              document.documentElement.classList.remove('grabbing');
+              // if (performance.now() - swipe.t0 < swipe.maxDuration && ev.pointerType !== "mouse") {
+              //   // swipe
+              //   delete swipe.t0; // prevent repeated firing
+              //   const dx = ev.clientX - swipe.r0[0];
+              //   const dy = ev.clientY - swipe.r0[1];
+              //   if (Math.abs(dx) > swipe.minDistance && Math.abs(dy) < swipe.maxTan * Math.abs(dx)) {
+              //     galleryChange(dx);
+              //   }
+              // }
+            } else if (pointers.size === 1) {
+              const pointer = pointers.values().next().value;
+              // imgL.prevPos = [pointer.clientX, pointer.clientY]; // re-tie panning to the remaining pointer
+            }
+          })
+        );
+
+        document.documentElement.addEventListener('pointermove', ev => {
+          if ((ev.buttons & 1) !== 1) return;
+          // if (!pointers.size && ev.target !== imgL && ev.target !== containerL) return;
+          addPointer(ev);
+
+          const iter = pointers.values();
+          const ptr1 = iter.next().value;
+          const ptr2 = iter.next().value;
+
+          // console.log(ev);
+          plt.vars.φ1 -= .01 * ev.movementX;
+          plt.vars.α1 -= .01 * ev.movementY;
+          plt.update();
+          
+          // if (ptr2 && ptr1?.pointerId === ev.pointerId || ptr2?.pointerId === ev.pointerId) {
+          //   // pinch zoom
+          //   const circ = pointerCirc([ptr1, ptr2]);
+          //   relativeZoom(circ[2] / imgL.prevCirc[2], circ, imgL.prevCirc);
+          //   imgL.prevCirc = circ;
+          // } else if (ptr1?.pointerId === ev.pointerId) {
+          //   // panning
+          //   const pos = [ev.clientX, ev.clientY];
+          //   const dx = pos[0] - imgL.prevPos[0];
+          //   const dy = pos[1] - imgL.prevPos[1];
+          //   const bound = imgL.getBoundingClientRect();
+
+          //   imgL.origin = [
+          //     imgL.origin[0] - dx / bound.width,
+          //     imgL.origin[1] - dy / bound.height
+          //   ];
+
+          //   imgL.prevPos = pos;
+          // }
+        });
+
+        const html3Dcontainer = document.querySelector("div.Layer3D");
+
+        plt.dynamic.push(({α1, φ1}) => {
+          const projector = cameraProject({α1, φ1, d, fl});
+
+
+          const cα = cos(α1), sα = sin(α1);
+          const cφ = cos(φ1), sφ = sin(φ1);
+          camera.position.set(
+            d * sα * sφ,
+            -d * sα * cφ,
+            d * cα
+          );
+          // camera.lookAt(0, 0, 0);
+          camera.rotation.set(α1, 0, φ1, 'ZXY'); // active
+          renderer.render(scene, camera);
+
+          const [plane, frustum, cone] = [Plane, Frustum, Cone].map(shapePts => shapePts.map(projector));
+
+          planeL.setAttribute("d", plt.ListLinePath(plane)+"z");
+
+          frustumL.setAttribute("d", plt.ListLinePath(frustum) + "z" + 
+                                    `M${frustum[0].join(" ")} L ${frustum[3].join(" ")}` + 
+                                    `M${frustum[4].join(" ")} L ${frustum[7].join(" ")}` + 
+                                    `M${frustum[1].join(" ")} L ${frustum[6].join(" ")}` + 
+                                    `M${frustum[2].join(" ")} L ${frustum[5].join(" ")}`);
+          let conePath = plt.LoopSplinePath(cone.slice(1));
+          for (let i = 0; i < cN; i++) {
+            conePath += `M ${cone[i+1].join(" ")} L ${cone[0].join(" ")} L ${cone[i+cN+1].join(" ")}`;
+          }
+          coneL.setAttribute("d", conePath);
+
+          const sphere = Sphere.map(meridian => meridian.map(projector));
+          let spherePath = sphere.map(meridian =>
+            plt.LoopSplinePath(meridian)
+          ).join(" ");
+          for (let i = 1; i <= sP; i++ ) {
+            spherePath += plt.LoopSplinePath([...sphere.map(meridian => meridian[i]), ...sphere.map(meridian => meridian[2*sP + 2 - i])]);
+          }
+          sphereL.setAttribute("d", spherePath);
+
+          const slxy = projector([-.75,.75,sR]);sphere[0][0];
+          sphereLabel.style.setProperty("left", `${slxy[0]}%`);
+          sphereLabel.style.setProperty("bottom", `${slxy[1]}%`);
+          const tp = [.75,-.75,.25];
+          const tlxy = projector(tp);
+          torusLabel.style.setProperty("left", `${tlxy[0]}%`);
+          torusLabel.style.setProperty("bottom", `${tlxy[1]}%`);
+          const t_dist = [
+            d * sα * sφ - tp[0],
+            -d * sα * cφ - tp[1],
+            d * cα - tp[2]
+          ];
+          const ss = fl / Math.sqrt(t_dist[0]*t_dist[0]+t_dist[1]*t_dist[1]+t_dist[2]*t_dist[2]);
+          torusLabel.style.scale = `${100 * ss}%`;
+
+          const torus = Torus.map(meridian => meridian.map(projector));
+          let torusPath = torus.map(meridian =>
+            plt.LoopSplinePath(meridian)
+          ).join(" ");
+          for (let i = 0; i < tP; i++ ) {
+            torusPath += plt.LoopSplinePath(torus.map(meridian => meridian[i]));
+          }
+          torusL.setAttribute("d", torusPath);
+
+          coneLine.setAttribute("d", `M 1 1 L ${cone[0].join(" ")}`);
+
+          // html 3d
+          plotL.style.setProperty("--camera-long", `${α1}rad`);
+          plotL.style.setProperty("--camera-lat", `${φ1}rad`);
+          // html3Dcontainer.style.transform = `rotateX(${α1}rad) rotateZ(${φ1}rad)`;
+        });
+
+        plt.update();
+      });
+    </script>
+
+    <script>
+      const menuL = document.createElement('div');
+      menuL.textContent = 'Export as SVG';
+      Object.assign(menuL.style, {
+        position: 'fixed',
+        display: 'none',
+        background: '#222',
+        color: '#fff',
+        padding: '.5em 1em',
+        borderRadius: '6px',
+        fontFamily: 'system-ui, sans-serif',
+        fontSize: '13px',
+        cursor: 'pointer',
+        zIndex: '999999',
+        boxShadow: '0 4px 12px rgba(0,0,0,0.25)',
+        userSelect: 'none'
+      });
+      document.body.appendChild(menuL);
+
+      imgL.addEventListener('contextmenu', (e) => {
+        e.preventDefault();
+        menuL.style.left = `${e.clientX}px`;
+        menuL.style.top = `${e.clientY}px`;
+        menuL.style.display = 'block';
+      });
+      document.addEventListener('mousedown', () => {
+        menuL.style.display = 'none';
+      });
+      menuL.addEventListener('mousedown', () => {
+        exportElementToSVG(imgL, 'exported-graphic.svg');
       });
 
-      // markL.ListPlot(pts);
 
-      plt.dynamic.push(({α, φ}) => {
-        const projector = cameraProject({α, φ});
 
-        const [plane, frustum, cone] = [Plane, Frustum, Cone].map(shapePts => shapePts.map(projector));
+      function exportElementToSVG(svgL, filename) {
 
-        planeL.setAttribute("d", plt.LinearListPlot(plane)+"z");
+        const clonedSvg = svgL.cloneNode(true);
 
-        frustumL.setAttribute("d", plt.LinearListPlot(frustum) + "z" + 
-                                   `M${frustum[0].join(" ")} L ${frustum[3].join(" ")}` + 
-                                   `M${frustum[4].join(" ")} L ${frustum[7].join(" ")}` + 
-                                   `M${frustum[1].join(" ")} L ${frustum[6].join(" ")}` + 
-                                   `M${frustum[2].join(" ")} L ${frustum[5].join(" ")}`);
-        let conePath = plt.BezierLoopPlot(cone.slice(1));
-        for (let i = 0; i < cN; i++) {
-          conePath += `M ${cone[i+1].join(" ")} L ${cone[0].join(" ")} L ${cone[i+cN+1].join(" ")}`;
+        // Ensure valid standalone XML namespaces
+        clonedSvg.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+        if (!clonedSvg.hasAttribute('xmlns:xlink')) {
+          clonedSvg.setAttribute('xmlns:xlink', 'http://www.w3.org/2000/svg');
         }
-        coneL.setAttribute("d", conePath);
 
-        const sphere = Sphere.map(meridian => meridian.map(projector));
-        let spherePath = sphere.map(meridian =>
-          plt.BezierLoopPlot(meridian)
-        ).join(" ");
-        for (let i = 1; i <= sP; i++ ) {
-          spherePath += plt.BezierLoopPlot([...sphere.map(meridian => meridian[i]), ...sphere.map(meridian => meridian[2*sP + 2 - i])]);
+        // Ensure explicit width/height attributes exist for vector editors
+        const rect = svgL.getBoundingClientRect();
+        if (!clonedSvg.hasAttribute('width') && rect.width > 0) {
+          clonedSvg.setAttribute('width', Math.ceil(rect.width));
         }
-        sphereL.setAttribute("d", spherePath);
-
-        const torus = Torus.map(meridian => meridian.map(projector));
-        let torusPath = torus.map(meridian =>
-          plt.BezierLoopPlot(meridian)
-        ).join(" ");
-        for (let i = 0; i < tP; i++ ) {
-          torusPath += plt.BezierLoopPlot(torus.map(meridian => meridian[i]));
+        if (!clonedSvg.hasAttribute('height') && rect.height > 0) {
+          clonedSvg.setAttribute('height', Math.ceil(rect.height));
         }
-        torusL.setAttribute("d", torusPath);
-      });
 
+        // Serialize and download
+        const serializer = new XMLSerializer();
+        let svgString = serializer.serializeToString(clonedSvg);
+        svgString = '<?xml version="1.0" encoding="UTF-8"?>\n' + svgString;
 
-      plt.update();
-      });
+        const blob = new Blob([svgString], { type: 'image/svg+xml;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = filename;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        URL.revokeObjectURL(url);
+      }
     </script>
 
   </body>

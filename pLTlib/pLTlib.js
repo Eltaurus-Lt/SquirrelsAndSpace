@@ -279,7 +279,7 @@ document.querySelectorAll("div.Plot").forEach(plotL => {
   
     
   /* Raster Layers */
-  plotL.querySelectorAll("canvas.Layer").forEach(layer => {
+  plotL.querySelectorAll("canvas.Layer:not(.Layer3D)").forEach(layer => {
     // resolution px per plot unit -> widht/ height
     layer.ctx = layer.getContext('2d');
     layer.fromPlotVec = function (dx,dy) {
