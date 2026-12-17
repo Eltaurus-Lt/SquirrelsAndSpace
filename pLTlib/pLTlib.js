@@ -148,10 +148,10 @@ plt._addadddivmethod = function(parentL) { // todo: move to a closure (along wit
 document.querySelectorAll("div.Plot").forEach(plotL => {
   plotL.plotSettings = plt.getPlotSettings(plotL);
 
-  const RangeX = plotL.plotSettings["Right"] - plotL.plotSettings["Left"];
-  const RangeY = plotL.plotSettings["Top"] - plotL.plotSettings["Bottom"];
-  const Px = 100 / RangeX;;
-  const Py = 100 / RangeY;
+  plotL.plotSettings.RangeX = plotL.plotSettings["Right"] - plotL.plotSettings["Left"];
+  plotL.plotSettings.RangeY = plotL.plotSettings["Top"] - plotL.plotSettings["Bottom"];
+  const Px = 100 / plotL.plotSettings.RangeX;;
+  const Py = 100 / plotL.plotSettings.RangeY;
   
 
   /* Vector Layers */
@@ -160,7 +160,7 @@ document.querySelectorAll("div.Plot").forEach(plotL => {
     layer.setAttribute("preserveAspectRatio", "none");
 
     // set viewboxes
-    layer.setAttribute('viewBox', `${plotL.plotSettings["Left"]} ${plotL.plotSettings["Bottom"]} ${RangeX} ${RangeY}`);
+    layer.setAttribute('viewBox', `${plotL.plotSettings["Left"]} ${plotL.plotSettings["Bottom"]} ${plotL.plotSettings.RangeX} ${plotL.plotSettings.RangeY}`);
   });
 
   
@@ -221,7 +221,7 @@ document.querySelectorAll("div.Plot").forEach(plotL => {
       axisY.add = plt._addadddivmethod(axisY);
       
       axisY.style.bottom = `${plotL.plotSettings["Bottom"]}%`;
-      axisY.style.height = `${RangeY}%`;
+      axisY.style.height = `${plotL.plotSettings.RangeY}%`;
       axisY.style.left = `${0}%`;
 
       /* Ticks */
@@ -251,7 +251,7 @@ document.querySelectorAll("div.Plot").forEach(plotL => {
       axisX.add = plt._addadddivmethod(axisX);
 
       axisX.style.left = `${plotL.plotSettings["Left"]}%`;
-      axisX.style.width = `${RangeX}%`;
+      axisX.style.width = `${plotL.plotSettings.RangeX}%`;
       axisX.style.bottom = `${0}%`;
 
       /* Ticks */
@@ -283,15 +283,15 @@ document.querySelectorAll("div.Plot").forEach(plotL => {
     // resolution px per plot unit -> widht/ height
     layer.ctx = layer.getContext('2d');
     layer.fromPlotVec = function (dx,dy) {
-      return [layer.width*dx/RangeX, layer.height*dy/RangeY];
+      return [layer.width*dx/plotL.plotSettings.RangeX, layer.height*dy/plotL.plotSettings.RangeY];
     };
     layer.fromPlot = function (x,y) {
-      return [layer.width*(x - plotL.plotSettings["Left"]) / RangeX , layer.height*(1 - (y - plotL.plotSettings["Bottom"]) / RangeY) ]; // todo?: -0.5
+      return [layer.width*(x - plotL.plotSettings["Left"]) / plotL.plotSettings.RangeX , layer.height*(1 - (y - plotL.plotSettings["Bottom"]) / plotL.plotSettings.RangeY) ]; // todo?: -0.5
     };
     layer.toPlot = function (x,y) {
       return [
-        RangeX * (x + .5) / layer.width + plotL.plotSettings["Left"], 
-        RangeY * (1 - (y + .5) / layer.height) + plotL.plotSettings["Bottom"]
+        plotL.plotSettings.RangeX * (x + .5) / layer.width + plotL.plotSettings["Left"], 
+        plotL.plotSettings.RangeY * (1 - (y + .5) / layer.height) + plotL.plotSettings["Bottom"]
       ];
     };
     layer.arc = function (x, y, r, a0, a1) {

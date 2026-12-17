@@ -15,7 +15,7 @@
 
     body {
       max-width: 100vh;/*600px;*/
-      background: #000e;
+      background: #000000f9;
       margin: 0 auto;
 
       /* selection */
@@ -43,10 +43,19 @@
     }
 
     .PlotLine {
-      stroke: rgba(105, 105, 105, 0.6);#fff5; rgb(40, 221, 40); forestgreen;
+      stroke: rgba(37, 37, 37, 0.6);/*#fff5; rgb(40, 221, 40); forestgreen;*/
       stroke-width: 1.5;
-      /* stroke-dasharray: 10; */
+      stroke-dasharray: 20 5;
+      transition: stroke 0.3s ease-in-out;
     }
+    body.split .PlotLine {
+      stroke: rgba(121, 121, 121, 0.6);
+    }
+
+    .Axis {
+      mix-blend-mode: plus-lighter;
+    }
+
     .hintLine {
       stroke: white;
       stroke-width: 1;
@@ -85,6 +94,11 @@
                           translate .5s ease-in-out;
     }
 
+    canvas.Layer.glsl {
+      filter: blur(10px);
+      mix-blend-mode: plus-lighter;
+    }
+
     canvas.Layer {
       transform-origin: bottom left;
       transition: var(--split-transition);
@@ -113,6 +127,15 @@
       translate: 25cqw -25cqw;
     }
 
+    .cornerMarker {
+      border-radius: 4px; border: 2px solid black;
+      width: 10px; height: 10px; 
+    }
+
+
+    /* todo: global style div.Layer3D > * {
+      left: 0; bottom: 0;
+    } */
 
     span.label {
       display: block;
@@ -145,6 +168,41 @@
       z-index: 1000;
       cursor: pointer;
       font-size: 1em;
+      padding: .25em .5em;
+    }
+
+    #cap {
+      border: solid 5px #050505;
+    }
+    #cap:hover {
+      border-color: yellowgreen;
+    }
+    .side {
+      left:0; bottom: 0;
+      transform-origin: left center !important; 
+      width: calc(hypot((1 - 0.7) / 2, 0.8) * 1cqw);
+      height: 1cqw; translate: 0 50% !important;
+      clip-path: polygon(0% 0%, 100% calc((1 - 0.7) / 2 * 100%), 100% calc((1 + 0.7) / 2 * 100%), 0% 100%);
+      box-shadow: 0 0 10px 10px forestgreen inset;
+
+      /* matrix3d(
+            var(--scale), 0, 0, var(--perspective),
+            0, 1, 0, 0,
+            0, 0, 1, 0,
+            0, 0, 0, 1
+          ); */
+
+      filter: blur(4px);
+      box-sizing: border-box; 
+
+      opacity: 0;
+      --off: 0px;
+      transition: opacity .2s ease-in-out,
+                  transform .5s ease-in-out;
+    }
+    .side:hover {
+      opacity: 1;
+      --off: .05cqw;
     }
   </style>
   </head>
@@ -154,14 +212,17 @@
       <span class="label">HTML</span>
       <span class="label">SVG</span>
       <span class="label">Canvas 3D</span>
-      <span class="label">Shader</span>
+      <span class="label">GLSL</span>
       <button onclick="document.body.classList.toggle('split')">split</button>
       <svg class="Layer"></svg>
       <canvas class="Layer glsl" id="glslLayer" width="512" height="512"></canvas>
       <canvas class="Layer Layer3D" id="threex" width="512" height="512"></canvas>
       <div class="Layer Layer3D">
         <div id="planeOutline" style="width: 3%; height: 3%; left: 0; bottom: 0"></div>
-        <div style="width: 10px; height: 10px; left: 1.5%; bottom: 1.5%; background: yellow;"></div>
+        <div class="cornerMarker" style="left: 1.5%; bottom: 1.5%;background: forestgreen; "></div>
+        <div class="cornerMarker" style="left: -1.5%; bottom: 1.5%;background: royalblue; "></div>
+        <div class="cornerMarker" style="left: 1.5%; bottom: -1.5%;background: royalblue; "></div>
+        <div class="cornerMarker" style="left: -1.5%; bottom: -1.5%;background: forestgreen; "></div>
       </div>
       <svg class="Layer" id="overlay"></svg>
       <div class="Layer" Axes Ticks="1">
@@ -170,10 +231,17 @@
         <span id=torusLabel class="shapeLabel" >Torus</span>
       </div>
       <div class="Layer Layer3D">
+        <div id=cap style="width: .7cqw; height: .7cqw; transform: translate3d(-.75cqw,.75cqw,.8cqw); border-radius: 5px; box-sizing: border-box; left:0; bottom: 0"> </div>
+        <div class=side style="transform: translate3d(calc(-1.25cqw - var(--off)),.75cqw,0) rotateY(calc(atan2(-2 * .8, 1 - 0.7))); "></div>
+        <div class=side style="transform: translate3d(calc(-.25cqw + var(--off)),.75cqw,0) rotateY(calc(atan2(-2 * .8, -1 * (1 - 0.7)))); "></div>
+        <div class=side style="transform: translate3d(-.75cqw,calc(.25cqw - var(--off)),0) rotateZ(90deg) rotateY(calc(atan2(-2 * .8, 1 * (1 - 0.7)))); "></div>
+        <div class=side style="transform: translate3d(-.75cqw,calc(1.25cqw - var(--off)),0) rotateZ(90deg) rotateY(calc(atan2(-2 * .8, -1 * (1 - 0.7)))); "></div>
         <span class="shapeLabel" style="left: -.75cqw; bottom: -1.27cqw;
-        /* outline: limegreen 1px solid;  */
-        transform: rotateX(-90deg); transform-origin: center bottom;
-        translate: -50% 0;">Frustum</span>
+          /* outline: limegreen 1px solid;  */
+          transform: rotateX(-90deg); transform-origin: center bottom;
+          translate: -50% 0;">
+          Frustum
+        </span>
       </div>
     </div>
 
@@ -181,20 +249,45 @@
       precision highp float;
       out vec4 fragColor;
 
-      uniform vec2 iResolution;
+      uniform vec2 Resolution;
+      uniform vec2 PlotRange;
+
+      uniform vec2 fovTan;
+      uniform mat3 CameraMatrix;
+      uniform vec3 CameraPosition;
+
+      float linearstep(float edge0, float edge1, float x) {
+        return clamp((x - edge0) / (edge1 - edge0), 0.0, 1.0);
+      }
 
       void main() {
-        vec2 uv = gl_FragCoord.xy / iResolution.xy;
-        vec3 col = vec3(uv, 0.5);
-        vec4 plot;
-        
-        if (uv.y > .5 + 0.2 * sin(10.* uv.x) ) {
-          plot = vec4(col, 1.0);
-        } else {
-          plot = vec4(0);
-        }
+        vec2 xy = (gl_FragCoord.xy / Resolution - 0.5) * fovTan;
+        vec3 v = vec3( xy , -1 );
 
-        fragColor = plot;
+        v *= CameraMatrix;
+        v = normalize(v);
+
+        vec2 P0 = CameraPosition.xy - (CameraPosition.z / v.z) * v.xy;
+        float r = length(cross(v, vec3(-0.75, 0.75, 0.5) - CameraPosition));
+
+        vec4 sphereColor = mix(
+          mix(vec4(1.0, 1.0, 1.0, 1.),vec4(.0, 1.0, 1.0, 1.),linearstep(0.4, 0.6, r)),
+          vec4(.0, .0, 1.0, .0),
+          linearstep(0.5, 0.9, r)
+        );
+      
+        fragColor = vec4(0);
+
+        float d = max(abs(P0.x), abs(P0.y));
+
+        vec4 planeColor = mix(
+          vec4(0, 1.0, .8, .8),
+          vec4(0, 1.0, 0.1, .0),
+          linearstep(1.4, 1.9, d)
+        );
+
+        fragColor = vec4(sphereColor.rgb * sphereColor.a + planeColor.rgb * planeColor.a, mix(planeColor.a, 1., sphereColor.a));
+        
       }
     </script>
 
@@ -210,18 +303,15 @@
       // todo: mouse controls draft
       // todo: rmb save to svg draft
       // todo: rmb copy camera parameters
-      const cameraProject = ({α1, φ1, d, fl} = {}) => {
-        const cα = cos(α1), sα = sin(α1);
-        const cφ = cos(φ1), sφ = sin(φ1);
-        const RM = [[     cφ,     sφ,  0 ],
-                    [ -sφ*cα,  cφ*cα, sα ],
-                    [  sφ*sα, -cφ*sα, cα ]];
+      const cameraProject = ({cameraMatrix, cameraPosition, fl} = {}) => {
         return function(r) {
           const ρ = new Array(3);
           for (let i = 0; i < 3; i++) {
-            ρ[i] = RM[i][0] * r[0] + RM[i][1] * r[1] + RM[i][2] * r[2];
+            const rowOffset = 3*i;
+            ρ[i] = cameraMatrix[rowOffset  ] * (r[0] - cameraPosition[0]) +
+                   cameraMatrix[rowOffset+1] * (r[1] - cameraPosition[1]) +
+                   cameraMatrix[rowOffset+2] * (r[2] - cameraPosition[2]);
           }
-          ρ[2] -=d; // distance to camera
           const k = - fl / ρ[2];
           return [ k*ρ[0], k*ρ[1] ];
         };
@@ -230,7 +320,7 @@
       document.addEventListener("DOMContentLoaded", () => {
         const plotL = document.querySelector(".Plot");
         const d = 3.5, fl = 3;
-        plotL.style.setProperty("--fov-ctg", fl / plotL.plotSettings["PlotRange"]);
+        plotL.style.setProperty("--fov-ctg", 2*fl / plotL.plotSettings["RangeX"]);
         plotL.style.setProperty("--camera-zoom", fl/d);
 
         // three.map((x,y) => x*x + y*y < 1 ? 1: [0,0]);
@@ -243,7 +333,7 @@
         const scene = new THREE.Scene();
         const camera = new THREE.PerspectiveCamera();
 
-        camera.fov = 2 * Math.atan2(plotL.plotSettings["PlotRange"], fl / plotL.plotSettings["AspectRatio"]) * 180 / Math.PI;
+        camera.fov = 2 * Math.atan2( plotL.plotSettings["RangeX"], 2 * fl / plotL.plotSettings["AspectRatio"]) * 180 / Math.PI;
         camera.updateProjectionMatrix();
         camera.up.set(0, 0, 1);
         
@@ -433,7 +523,10 @@
         const html3Dcontainer = document.querySelector("div.Layer3D");
 
         // shader
-        glslLayer.ctx = glslLayer.getContext('webgl2');
+        glslLayer.ctx = glslLayer.getContext('webgl2', {
+          alpha: true,
+          premultipliedAlpha: false
+        });
         const glctx = glslLayer.ctx;
         glslLayer.prog = glctx.createProgram();
         glslLayer.add = function (shaderCode, type = "FRAGMENT_SHADER") {
@@ -448,24 +541,20 @@
         glctx.linkProgram(glslLayer.prog);
         glctx.useProgram(glslLayer.prog);
 
-        glctx.uniform2f(glctx.getUniformLocation(glslLayer.prog, 'iResolution'), glslLayer.width, glslLayer.height );
-        glctx.uniform1f(glctx.getUniformLocation(glslLayer.prog, 'iFov'), 2 * Math.atan2(plotL.plotSettings["PlotRange"], fl / plotL.plotSettings["AspectRatio"]) );
+
+        glctx.uniform2f(glctx.getUniformLocation(glslLayer.prog, 'Resolution'), glslLayer.width, glslLayer.height );
+        glctx.uniform2f(glctx.getUniformLocation(glslLayer.prog, 'PlotRange'), plotL.plotSettings["RangeX"], plotL.plotSettings["RangeY"] );
+        glctx.uniform2f(glctx.getUniformLocation(glslLayer.prog, 'fovTan'), plotL.plotSettings["RangeX"] / fl, plotL.plotSettings["RangeY"] / fl );
 
         plt.dynamic.push(({α1, φ1}) => {
-          const projector = cameraProject({α1, φ1, d, fl});
-
-          // shader upd
-          glctx.uniform1f(glctx.getUniformLocation(glslLayer.prog, 'iTime'), performance.now() * 1e-3);
-          glctx.uniform2f(glctx.getUniformLocation(glslLayer.prog, 'iCamera'), α1, φ1);
-          glctx.drawArrays(glctx.TRIANGLES, 0, 3);
-
           const cα = cos(α1), sα = sin(α1);
           const cφ = cos(φ1), sφ = sin(φ1);
-          camera.position.set(
-            d * sα * sφ,
-            -d * sα * cφ,
-            d * cα
-          );
+
+          const cameraMatrix = new Float32Array ([cφ, sφ, 0, -sφ*cα, cφ*cα, sα, sφ*sα, -cφ*sα, cα ]);
+          const cameraPosition = new Float32Array ([d * sα * sφ, -d * sα * cφ, d * cα]);
+          const projector = cameraProject({cameraMatrix, cameraPosition, fl});
+
+          camera.position.set(...cameraPosition); // todo? remove ...
           // camera.lookAt(0, 0, 0);
           camera.rotation.set(α1, 0, φ1, 'ZXY'); // active
           renderer.render(scene, camera);
@@ -524,6 +613,12 @@
           plotL.style.setProperty("--camera-long", `${α1}rad`);
           plotL.style.setProperty("--camera-lat", `${φ1}rad`);
           // html3Dcontainer.style.transform = `rotateX(${α1}rad) rotateZ(${φ1}rad)`;
+
+          // shader upd
+          glctx.uniform1f(glctx.getUniformLocation(glslLayer.prog, 'iTime'), performance.now() * 1e-3);
+          glctx.uniform3fv(glctx.getUniformLocation(glslLayer.prog, 'CameraPosition'), cameraPosition);
+          glctx.uniformMatrix3fv(glctx.getUniformLocation(glslLayer.prog, 'CameraMatrix'), true, cameraMatrix);
+          glctx.drawArrays(glctx.TRIANGLES, 0, 3);
         });
 
         plt.update();
