@@ -304,14 +304,8 @@ plt.controls.forEach(control => {
 
 // -------------------------------------------------------
 
-/* NUMERICAL METHODS */
+/* PLOTTING */
 /* Utility */
-
-plt.unwrap = function(obj) { 
-  Object.getOwnPropertyNames(obj)
-    .filter(key => typeof obj[key] === "function") /* todo? properties (PI) too? */
-    .forEach(key => window[key] = obj[key]); /* todo? -> unwrap into local scope */
-}
 
 // todo: loop option (drop last)
 plt.Subdivide = function(range, segmN) {
@@ -326,7 +320,7 @@ plt.Subdivide = function(range, segmN) {
   return pt;
 }
 
-/* Plotting */
+/* object methods */
 {
   SVGPathElement.prototype.PathPlot = function (path) {
     this.setAttribute("d", path);
@@ -413,7 +407,7 @@ plt.Subdivide = function(range, segmN) {
   });
 }
 
-  // subroutines
+/* Principal methods */
 plt.List = function(f, xs) {
   return xs.map(x => [x, f(x)]);
 }
@@ -550,6 +544,156 @@ plt.ListSplinePath = function(xys, loop) {
   return path;
 }
 
+plt.FlatLoopSpline = function(xys, looping = null) { // -> flat array
+  looping ??= plt._isLooping(xys);
+  // disregard last point if looping
+  const n = xys.length - (looping ? 1 : 0);
+  const n1 = n - 1;
+  const c = new Array(n); // temp
+  const u = new Array(n); // cyclic perturbation vector
+  const dx = new Array(n), dy = new Array(n); // rhss (before solving) / sol points (after solving)
+
+    /* LAE */
+  // lhs matrix = (1 4 1)-tridiagonal + 1 in the corners = 
+  //   = -//- + first row (5 1 0...), last row (...0 1 5) + rank-1 perturbation =
+  //   = M + u^T v (Sherman-Morrison decomposition, u = -1 0... 1, v = -u)
+  // rhs column (second derivative continuity):
+  for (let i = 0; i < n; i++) {
+    const i1 = (i + 1) % n;
+    dx[i] = 4 * xys[i][0] + 2 * xys[i1][0];
+    dy[i] = 4 * xys[i][1] + 2 * xys[i1][1];
+  }
+
+    /* Find unperturbed solution (sol0) using Thomas algorithm */
+  // Forward pass
+  c[0] = 0.2; // modified upper diagonal coefficient
+  dx[0] *= c[0];
+  dy[0] *= c[0];
+  u[0] = -c[0]; // calculating u' = M^-1 u by applying same transforms as to the rhs
+  for (let i = 1; i < n; i++) {
+    const i1 = i - 1;
+    c[i] = 1 / ((i === n1 ? 5.0 : 4.0) - c[i1]);
+    dx[i] = (dx[i] - dx[i1]) * c[i];
+    dy[i] = (dy[i] - dy[i1]) * c[i];
+    u[i] = ((i < n1 ? 0.0 : 1.0) - u[i1]) * c[i];
+  }
+  // intermediate lhs = (1 c[i])-twodiagonal
+
+  // Back substitution
+  for (let i = n - 2; i >= 0; i--) {
+    const i1 = i + 1;
+    dx[i] -= c[i] * dx[i1];
+    dy[i] -= c[i] * dy[i1];
+    u[i] -= c[i] * u[i1];
+  }
+
+  // Applying SM correction term
+  // sol = sol0 - u' (v^T sol0) / (1 + v^T u') = sol0 - u' N_/D = sol0 - k_ u'
+  const D = 1 + u[0] - u[n1]; // (v^T # = #[0] - #[n-1])
+  const kx = (dx[0] - dx[n1]) / D;
+  const ky = (dy[0] - dy[n1]) / D;
+  for (let i = 0; i < n; i++) {
+    dx[i] -= kx * u[i];
+    dy[i] -= ky * u[i];
+  }
+
+  /* path */
+  const ACpts = new Float32Array( 6*n+2 );
+  let i = 0;
+  const maxOff = 6*n;
+  for (let off = 0; off < maxOff; off+=6) {
+    ACpts[off] = xys[i][0];
+    ACpts[off+1] = xys[i][1];
+    ACpts[off+2] = dx[i];
+    ACpts[off+3] = dy[i];
+    i = (i + 1) % n;
+    ACpts[off+4] = 2*xys[i][0]-dx[i];
+    ACpts[off+5] = 2*xys[i][1]-dy[i];
+  }
+  ACpts[maxOff] = xys[i][0];
+  ACpts[maxOff+1] = xys[i][1];
+  return ACpts;
+}
+
+plt.SerializeFlatSpline = function(ACpts, closed = true) {
+  const segments = new Array( 1 + ((ACpts.length - 2) / 6 | 0) );
+  segments[0] = `M ${ACpts[0]} ${ACpts[1]} C`;
+  let i = 1;
+  for (let off = 7; off < ACpts.length; off+=6) {
+    segments[i++] = `${ACpts[off-5]} ${ACpts[off-4]} ${ACpts[off-3]} ${ACpts[off-2]} ${ACpts[off-1]} ${ACpts[off]}`;
+  }
+  return closed ? segments.join(" ") + "z" : segments.join(" ");
+}
+
+plt.MeasureFlatSpline = function (ACpts) {
+  // 7-point Gauss-Kronrod points + weights
+  const T0 = 0.025446043828620737, W0 = 0.06474248308443485;
+  const T1 = 0.12923440720030278,  W1 = 0.13985269574463834;
+  const T2 = 0.2970774243113014,   W2 = 0.19091502525255947;
+  const T3 = 0.5,                  W3 = 0.2089795918367347;
+  const T4 = 0.7029225756886986,   W4 = 0.19091502525255947;
+  const T5 = 0.8707655927996972,   W5 = 0.13985269574463834;
+  const T6 = 0.9745539561713793,   W6 = 0.06474248308443485;
+  const lengths = new Float64Array((ACpts.length - 2) / 6 | 0);
+
+  let l = 0.0;
+  let s = 0;
+  const iMax = ACpts.length - 2;
+
+  for (let i = 0; i < iMax; i += 6) {
+    const x0 = ACpts[i],     y0 = ACpts[i + 1]; // A
+    const x1 = ACpts[i + 2], y1 = ACpts[i + 3]; // C
+    const x2 = ACpts[i + 4], y2 = ACpts[i + 5]; // C
+    const x3 = ACpts[i + 6], y3 = ACpts[i + 7]; // A
+
+    // Bezier derivative
+    const ax = -x0 + 3 * (x1 - x2) + x3;
+    const ay = -y0 + 3 * (y1 - y2) + y3;
+    const bx = 2 * (x0 - 2 * x1 + x2);
+    const by = 2 * (y0 - 2 * y1 + y2);
+    const cx = x1 - x0;
+    const cy = y1 - y0;
+
+    // 7-point Horner method
+    let dx = (ax * T0 + bx) * T0 + cx, dy = (ay * T0 + by) * T0 + cy;
+    let dl = W0 * Math.sqrt(dx * dx + dy * dy);
+
+    dx = (ax * T1 + bx) * T1 + cx; dy = (ay * T1 + by) * T1 + cy;
+    dl += W1 * Math.sqrt(dx * dx + dy * dy);
+
+    dx = (ax * T2 + bx) * T2 + cx; dy = (ay * T2 + by) * T2 + cy;
+    dl += W2 * Math.sqrt(dx * dx + dy * dy);
+
+    dx = (ax * T3 + bx) * T3 + cx; dy = (ay * T3 + by) * T3 + cy;
+    dl += W3 * Math.sqrt(dx * dx + dy * dy);
+
+    dx = (ax * T4 + bx) * T4 + cx; dy = (ay * T4 + by) * T4 + cy;
+    dl += W4 * Math.sqrt(dx * dx + dy * dy);
+
+    dx = (ax * T5 + bx) * T5 + cx; dy = (ay * T5 + by) * T5 + cy;
+    dl += W5 * Math.sqrt(dx * dx + dy * dy);
+
+    dx = (ax * T6 + bx) * T6 + cx; dy = (ay * T6 + by) * T6 + cy;
+    dl += W6 * Math.sqrt(dx * dx + dy * dy);
+
+    l += 3.0 * dl;
+    lengths[s++] = l;
+  }
+
+  return lengths;
+}
+
+plt.FlatSplineKeyframes = function (ACpts) {
+  const ls = plt.MeasureFlatSpline(ACpts);
+  const keyframes = new Array(ls.length+1);
+  const k = 100/ls[ls.length-1];
+  keyframes[0] = `0%`;
+  for (let i = 0; i < ls.length; i++) {
+    keyframes[i+1] = `${k*ls[i]}%`;
+  }
+  return keyframes;
+}
+
 plt.LoopSplinePath = function(xys, looping = null) {
   looping ??= plt._isLooping(xys);
   // disregard last point if looping
@@ -646,7 +790,7 @@ plt.BezierListPlot = plt.ListSplinePath;
 plt.BezierLoopPlot = plt.LoopSplinePath;
 
 
-/* Solvers */
+/* NUMERICAL SOLVERS */
 
 plt.FindRoot = function(f, df, x0, iter, damp = 1) { // Newton-Raphson
   for (let i = 0; i < iter; i++) {
@@ -773,6 +917,13 @@ plt.NDSolve = function(rhs, x0, ts, method = "rk4") {
 }
 
 // -------------------------------------------------------
+
+/* utility */
+plt.unwrap = function(obj) { 
+  Object.getOwnPropertyNames(obj)
+    .filter(key => typeof obj[key] === "function") /* todo? properties (PI/plt) too? */
+    .forEach(key => window[key] = obj[key]); /* todo? -> unwrap into local scope */
+}
 
 /* Embedding */
 
